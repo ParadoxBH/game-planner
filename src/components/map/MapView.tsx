@@ -63,10 +63,11 @@ import {
   type MapDocument,
   type MapMarker,
   type MediaLink,
+  type SpawnRule,
   type ShortcutDocument,
 } from "../../api/content";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
-import { useContentDocument, useContentList, useGame, useListing, useMapMarkers } from "../../api/useContent";
+import { useContentDocument, useContentList, useGame, useListing, useMapMarkers, useSpawnRules } from "../../api/useContent";
 import { and, rule } from "../../api/query";
 import { useEventFilter } from "../../context/EventFilterContext";
 import { useStoredState } from "../../hooks/useCollectedMembers";
@@ -102,6 +103,8 @@ import { MapContentDialog, type DrawnGeometry, type EditingContent } from "./Map
 import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./ShortcutDialog";
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
+import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
+import { clusterOffsets, zoneMarkers } from "./zoneOccupants";
 
 export interface NavigationItem {
   type: "entity" | "item";
@@ -112,6 +115,8 @@ const MARKER_SIZE = 32;
 const EMPTY_MARKERS: MapMarker[] = [];
 const EMPTY_LOCATIONS: LocationDocument[] = [];
 const EMPTY_SHORTCUTS: ShortcutDocument[] = [];
+const EMPTY_RULES: SpawnRule[] = [];
+const ZONE_MARKER_SIZE = 30;
 const SHORTCUT_SIZE = 26;
 /** Atalho que leva a algum lugar, e a ponta de chegada de um atalho só de ida. */
 const SHORTCUT_COLOR = "#7e57c2";
@@ -242,11 +247,17 @@ interface StableMarkerProps {
   className: string;
   interactive: boolean;
   layerRef?: React.Ref<LeafletMarker>;
+  /** Deslocamento em px a partir da posição, para vários marcadores dividirem o mesmo ponto. */
+  offset?: [number, number];
   children?: React.ReactNode;
 }
 
-const StableMarker = ({ position, iconHtml, size, className, interactive, layerRef, children }: StableMarkerProps) => {
-  const icon = useMemo(() => divIcon({ html: iconHtml, iconAnchor: [size / 2, size / 2], className }), [iconHtml, size, className]);
+const StableMarker = ({ position, iconHtml, size, className, interactive, layerRef, offset, children }: StableMarkerProps) => {
+  const [dx, dy] = offset ?? [0, 0];
+  const icon = useMemo(
+    () => divIcon({ html: iconHtml, iconAnchor: [size / 2 - dx, size / 2 - dy], popupAnchor: [0, -size / 2], className }),
+    [iconHtml, size, className, dx, dy],
+  );
   return (
     <Marker ref={layerRef} position={position} icon={icon} interactive={interactive}>
       {children}
@@ -475,15 +486,29 @@ export const MapView = () => {
   const events = useContentList<EventDocument>(gameId, "events", { size: MAX_PAGE_SIZE, sort: "name" });
   const categories = useContentList<CategoryDocument>(gameId, "categories", { size: MAX_PAGE_SIZE, sort: "name" });
   const filterItem = useContentDocument<ItemDocument>(gameId, "items", filterItemId);
+  // Regras sem posição (peixe que nasce num lago, em todo rio): viram marcadores dentro das zonas.
+  const spawnRules = useSpawnRules(gameId, selectedMapId);
   const filterEntity = useContentDocument<EntityDocument>(gameId, "entities", filterEntityId);
 
   const markerList = markers.data?.content ?? EMPTY_MARKERS;
   const locationList = locations.data?.content ?? EMPTY_LOCATIONS;
   const shortcutList = shortcuts.data?.content ?? EMPTY_SHORTCUTS;
   const shortcutReferences = useMemo(() => new ReferenceIndex(shortcuts.data?.references), [shortcuts.data]);
+  // Como os marcadores, regra de evento só vale com um dos eventos ativos; com ?item= ou ?entity=, só a do filtro.
+  const zoneRules = useMemo(
+    () =>
+      (spawnRules.data?.content ?? EMPTY_RULES).filter(
+        (spawnRule) =>
+          !spawnRule.position &&
+          ((spawnRule.events ?? []).length === 0 || spawnRule.events.some((event) => activeEventIds.includes(event))) &&
+          (!filterItemId || (spawnRule.occupants ?? []).some((occupant) => occupant.kind === "item" && occupant.extId === filterItemId)) &&
+          (!filterEntityId || (spawnRule.occupants ?? []).some((occupant) => occupant.kind === "entity" && occupant.extId === filterEntityId)),
+      ),
+    [spawnRules.data, activeEventIds, filterItemId, filterEntityId],
+  );
   const stats = useMemo(
-    () => computeFilterStats(markerList, locationList, shortcutList.length),
-    [markerList, locationList, shortcutList.length],
+    () => computeFilterStats([...markerList, ...(zoneRules as unknown as MapMarker[])], locationList, shortcutList.length),
+    [markerList, zoneRules, locationList, shortcutList.length],
   );
   // Zonas do mapa (locais com polígono), da menor para a maior: a primeira que contém o cursor é a
   // mais específica.
@@ -784,6 +809,115 @@ export const MapView = () => {
         );
       }),
     [urlFiltered, locationList, visibleTypes, visibleLocationCategories, stats, toLatLng, activeTool, theme, canEdit, pickable],
+  );
+
+  const primaryCategories = useMemo(
+    () => new Set((categories.data?.content ?? []).filter((category) => category.primary).map((category) => category.extId)),
+    [categories.data],
+  );
+  const categoryIcons = useMemo(
+    () => new Map((categories.data?.content ?? []).map((category) => [category.extId, currentMedia(category.media, "icon") ?? null])),
+    [categories.data],
+  );
+  // Nomes de clima, isca e categoria nos chips de condição do popup da zona.
+  const zoneReferences = useMemo(
+    () =>
+      new ReferenceIndex([
+        ...(events.data?.content ?? []).map((event) => ({ kind: "event", extId: event.extId, resolvedKind: "event", name: event.name, iconMediaId: null })),
+        ...(categories.data?.content ?? []).map((category) => ({ kind: "category", extId: category.extId, resolvedKind: "category", name: category.name, iconMediaId: null })),
+      ]),
+    [events.data, categories.data],
+  );
+  // Clima para esmaecer no popup: o ligado no painel; nenhum ligado é tempo aberto ("sunny", se o mapa tem).
+  const zoneWeather = useMemo(() => {
+    const mapWeathers = selectedMap?.weathers ?? [];
+    const active = activeEventIds.find((id) => mapWeathers.includes(id));
+    if (active) return active;
+    return mapWeathers.includes("sunny") ? "sunny" : null;
+  }, [selectedMap, activeEventIds]);
+  const occupiedZones = useMemo(() => zoneMarkers(zoneRules, locationList, primaryCategories), [zoneRules, locationList, primaryCategories]);
+
+  const zoneElements = useMemo(
+    () =>
+      occupiedZones.flatMap((zone) => {
+        const zoneName = zone.location.name ?? zone.location.extId;
+        const groups = zone.groups.filter((group) => {
+          if (urlFiltered) return true;
+          if (!visibleTypes.includes(SPAWN_TYPE)) return false;
+          return group.occupants.some(
+            ({ occupant }) => visibleEntities.includes(occupant.extId) && visibleCategories.includes(occupantCategory(occupant)),
+          );
+        });
+        if (groups.length === 0) return [];
+        const offsets = clusterOffsets(groups.length, ZONE_MARKER_SIZE);
+        const [x, y] = zone.anchor;
+        const elements: React.ReactNode[] = [];
+        // Com ?item=, a camada de locais some: a zona onde o item nasce volta destacada.
+        if (urlFiltered) {
+          const areas = parseWKTAreas(zone.location.area);
+          const positions = areas.map((polygon) => polygon.map((ring) => ring.map(([px, py]) => toLatLng(px, py))));
+          if (positions.length > 0) {
+            elements.push(
+              <Polygon
+                key={`zone-area:${zone.location.extId}`}
+                positions={positions}
+                pathOptions={{ color: theme.palette.secondary.main, fillOpacity: 0.25, weight: 2 }}
+                interactive={false}
+              />,
+            );
+          }
+        }
+        groups.forEach((group, index) => {
+          const first = group.occupants[0].occupant;
+          const iconId = (group.category ? categoryIcons.get(group.category) : null) ?? first.iconMediaId;
+          const style: MarkerStyle = { background: "background: white;", inner: "white", border: 0, image: "" };
+          let html = markerIconHtml(iconId ? mediaUrl(iconId) : null, style, ZONE_MARKER_SIZE, "custom-entity-icon");
+          if (!iconId) {
+            html = markerIconHtml(null, { ...style, inner: "#0288d1", image: "display: none;", border: 6 }, ZONE_MARKER_SIZE, "custom-entity-icon");
+          }
+          if (group.occupants.length > 1) {
+            html = `<div style="position: relative;">${html}<span style="position: absolute; right: -6px; top: -6px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: #0288d1; color: white; font: 700 11px/18px sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.4);">${group.occupants.length}</span></div>`;
+          }
+          elements.push(
+            <StableMarker
+              key={`zone:${zone.location.extId}:${group.key}`}
+              position={toLatLng(x, y)}
+              offset={offsets[index]}
+              size={ZONE_MARKER_SIZE}
+              className="custom-entity-icon"
+              interactive={!activeTool}
+              iconHtml={html}
+            >
+              <Popup>
+                <ZoneOccupantPopup
+                  zoneName={zoneName}
+                  group={group}
+                  categoryName={group.category ? categoryNames.get(group.category) ?? null : null}
+                  weather={zoneWeather}
+                  references={zoneReferences}
+                  onExpand={(type, id) => pushNavigation({ type, id })}
+                />
+              </Popup>
+            </StableMarker>,
+          );
+        });
+        return elements;
+      }),
+    [
+      occupiedZones,
+      urlFiltered,
+      visibleTypes,
+      visibleEntities,
+      visibleCategories,
+      toLatLng,
+      theme,
+      categoryIcons,
+      activeTool,
+      categoryNames,
+      zoneWeather,
+      zoneReferences,
+      pushNavigation,
+    ],
   );
 
   const mapName = useCallback((mapId: string) => mapList?.find((map) => map.extId === mapId)?.name ?? mapId, [mapList]);
@@ -1133,6 +1267,7 @@ export const MapView = () => {
 
               {locationElements}
               {markerElements}
+              {zoneElements}
               {shortcutElements}
               {focus && focus.mapId === selectedMap.extId && (
                 <>
