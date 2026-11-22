@@ -37,6 +37,10 @@ describe("matchesConditions", () => {
     // Código.
     ["noite bate", { timeOfDay: "night" }, [code("time_of_day", "night")], "match"],
     ["dia não bate com noite", { timeOfDay: "day" }, [code("time_of_day", "night")], "fail"],
+    ["entardecer bate com uma das fases", { timeOfDay: "dusk" },
+      [code("time_of_day", "dawn"), code("time_of_day", "dusk")], "match"],
+    ["amanhecer não bate com dia e noite", { timeOfDay: "dawn" },
+      [code("time_of_day", "day"), code("time_of_day", "night")], "fail"],
     ["floresta dentro", { forest: true }, [code("forest", "inside")], "match"],
     ["floresta fora", { forest: false }, [code("forest", "inside")], "fail"],
     ["fora da floresta bate", { forest: false }, [code("forest", "outside")], "match"],

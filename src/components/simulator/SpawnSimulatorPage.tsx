@@ -37,6 +37,7 @@ import {
   explainConditions,
   matchesConditions,
   type Outcome,
+  type TimeOfDay,
   type TypeOutcome,
   type WorldSample,
 } from "../../domain/spawn/conditions";
@@ -91,7 +92,7 @@ function toSample(controls: Controls): WorldSample {
     altitude: numberOrNull(controls.altitude) ?? undefined,
     depth: numberOrNull(controls.depth) ?? undefined,
     distanceFromCenter: numberOrNull(controls.distance) ?? undefined,
-    timeOfDay: controls.timeOfDay ? (controls.timeOfDay as "day" | "night") : undefined,
+    timeOfDay: controls.timeOfDay ? (controls.timeOfDay as TimeOfDay) : undefined,
     biomeArea: controls.biomeArea ? (controls.biomeArea as "edge" | "interior") : undefined,
     forest: controls.forest ? controls.forest === "inside" : undefined,
     weather: controls.weather || undefined,
@@ -284,7 +285,9 @@ export function SpawnSimulatorPage() {
                 value={controls.timeOfDay}
                 onChange={(value) => set({ timeOfDay: value })}
                 options={[
+                  ["dawn", "Amanhecer"],
                   ["day", "Dia"],
+                  ["dusk", "Entardecer"],
                   ["night", "Noite"],
                 ]}
               />

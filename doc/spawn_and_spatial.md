@@ -69,7 +69,7 @@ Avaliados contra uma amostra do mundo — uma posição no mapa, um horário, um
 | --- | --- | --- |
 | `altitude` | faixa (m) | altura do terreno acima do nível do mar |
 | `depth` | faixa (m) | coluna de água acima do ponto |
-| `time_of_day` | código `day` / `night` | |
+| `time_of_day` | código `dawn` / `day` / `dusk` / `night` | uma linha por fase aceita; jogo com duas fases usa só `day`/`night` |
 | `biome_area` | código `edge` / `interior` | borda ou miolo da mancha do bioma |
 | `forest` | código `inside` / `outside` | |
 | `weather` | referência → `event` | uma linha por clima aceito |

@@ -8,6 +8,8 @@ import type { SpawnCondition } from "../../api/content";
  * O vocabulário e a regra de combinação estão em doc/spawn_and_spatial.md.
  */
 
+export type TimeOfDay = "dawn" | "day" | "dusk" | "night";
+
 /** O que se sabe de um ponto do mundo. Campo ausente ou null é desconhecido, não é falso. */
 export interface WorldSample {
   /** Ext id do bioma ou local. */
@@ -15,7 +17,8 @@ export interface WorldSample {
   altitude?: number | null;
   /** Coluna de água acima do ponto. */
   depth?: number | null;
-  timeOfDay?: "day" | "night" | null;
+  /** Fase do dia; jogo com só duas usa day/night, o Heartopia usa as quatro. */
+  timeOfDay?: TimeOfDay | null;
   biomeArea?: "edge" | "interior" | null;
   forest?: boolean | null;
   /** Ext id do evento de clima. */

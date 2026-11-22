@@ -17,7 +17,7 @@ const CONDITION_LABELS: Record<string, Labels> = {
   altitude: { label: "Altitude", unit: "m" },
   depth: { label: "Profundidade", unit: "m" },
   distance_from_center: { label: "Do centro", unit: "m" },
-  time_of_day: { label: "Período", values: { day: "dia", night: "noite" } },
+  time_of_day: { label: "Período", values: { dawn: "amanhecer", day: "dia", dusk: "entardecer", night: "noite" } },
   biome_area: { label: "No bioma", values: { edge: "borda", interior: "interior" } },
   forest: { label: "Floresta", values: { inside: "dentro", outside: "fora" } },
   weather: { label: "Clima" },
