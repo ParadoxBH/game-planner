@@ -11,7 +11,8 @@ import com.paradoxbh.gameplannerserver.content.Geometries;
 /**
  * Ponto de spawn: onde algo aparece. {@code position} é WKT de ponto em coordenadas de jogo, com ou
  * sem Z. Sem posição, o ponto vale para o {@code location} inteiro, ex.: minério que aparece num
- * bioma. {@code occupants} é o que pode aparecer ali; {@code drops}, o que o ponto larga além do
+ * bioma. Sem os dois, vale em todo local com a categoria da condição {@code location_category}
+ * (todos os rios). {@code occupants} é o que pode aparecer ali; {@code drops}, o que o ponto larga além do
  * drop da entidade (baús, coletáveis). Sem nome, a exibição usa o do primeiro ocupante.
  *
  * {@code conditions} é quando o ponto vale: altitude, horário, clima, progressão... Tipos
@@ -39,8 +40,8 @@ public record SpawnPointDocument(
     public SpawnPointDocument canonical(String extId) {
         String point = Geometries.canonical(position, "position", Set.of("Point"));
         String area = ExtIds.optional(location, "location");
-        if (point == null && area == null) {
-            throw ApiException.badRequest("Ponto sem position precisa de location");
+        if (point == null && area == null && !inLocationCategory(conditions)) {
+            throw ApiException.badRequest("Ponto sem position precisa de location ou da condição location_category");
         }
         if (respawnDelayMinutes != null && respawnDelayMinutes < 0) {
             throw ApiException.badRequest("respawnDelayMinutes não pode ser negativo");
@@ -73,5 +74,13 @@ public record SpawnPointDocument(
     public SpawnPointDocument withMedia(List<MediaLink> media) {
         return new SpawnPointDocument(extId, name, summary, description, media, map, location, position, respawnMode,
                 respawnDelayMinutes, occupants, drops, conditions, events, meta);
+    }
+
+    /** Regra sem lugar fixo: vale nos locais da categoria, então dispensa position e location. */
+    private static boolean inLocationCategory(List<SpawnCondition> conditions) {
+        return conditions != null && conditions.stream().anyMatch(condition -> condition != null
+                && "location_category".equals(condition.type()) && condition.target() != null
+                && condition.target().extId() != null && !condition.target().extId().isBlank()
+                && !Boolean.TRUE.equals(condition.negated()));
     }
 }

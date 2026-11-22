@@ -289,6 +289,17 @@ class WorldApiIntegrationTest extends ContentApiTest {
     @Test
     void rejectsGeometryThatDoesNotFitTheField() throws Exception {
         send(post(SPAWN_POINTS, game), "editor", json("{ 'extId': 's1' }")).andExpect(status().isBadRequest());
+        // Regra que vale em todo local de uma categoria dispensa position e location; negada, não.
+        send(post(SPAWN_POINTS, game), "editor", json("""
+                { 'extId': 'peixe-rio', 'map': 'main',
+                  'conditions': [ { 'type': 'location_category', 'target': { 'kind': 'category', 'extId': 'rio' } } ] }
+                """))
+                .andExpect(status().isCreated());
+        send(post(SPAWN_POINTS, game), "editor", json("""
+                { 'extId': 's1b', 'conditions': [ { 'type': 'location_category', 'negated': true,
+                  'target': { 'kind': 'category', 'extId': 'rio' } } ] }
+                """))
+                .andExpect(status().isBadRequest());
         send(post(SPAWN_POINTS, game), "editor", json("{ 'extId': 's2', 'position': 'POINT (1)' }"))
                 .andExpect(status().isBadRequest());
         send(post(SPAWN_POINTS, game), "editor",
