@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Box, Button, CircularProgress, Grid, Tab, Tabs, TextField, Typography } from "@mui/material";
 import { Add } from "@mui/icons-material";
-import type { ListQuery, MediaLink, ResolvedReference } from "../../api/content";
-import { currentMedia } from "../../api/references";
+import type { ListQuery, MediaLink, RecipeOutput, ResolvedReference } from "../../api/content";
+import { currentMedia, ReferenceIndex } from "../../api/references";
 import { useContentList, useRarities } from "../../api/useContent";
 import { and, textSearch } from "../../api/query";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
@@ -14,12 +14,13 @@ import { ItemFormDialog } from "../item/ItemFormDialog";
 const PAGE = 60;
 
 /** Tipos que o seletor sabe listar, cada um numa aba. */
-export type SelectorKind = "items" | "entities" | "categories";
+export type SelectorKind = "items" | "entities" | "categories" | "recipes";
 
 const TABS: Record<SelectorKind, { kind: string; label: string; placeholder: string }> = {
   items: { kind: "item", label: "Item", placeholder: "Pesquisar item..." },
   entities: { kind: "entity", label: "Entidade", placeholder: "Pesquisar entidade..." },
   categories: { kind: "category", label: "Categoria", placeholder: "Pesquisar categoria..." },
+  recipes: { kind: "recipe", label: "Receita", placeholder: "Pesquisar receita..." },
 };
 
 interface Choice {
@@ -28,6 +29,8 @@ interface Choice {
   media: MediaLink[];
   /** Item e entidade têm raridade; categoria, não. */
   rarityCode?: string | null;
+  /** Receita: sem nome nem imagem, mostra os do primeiro produto. */
+  outputs?: RecipeOutput[];
 }
 
 interface ApiContentSelectorProps {
@@ -68,7 +71,11 @@ export function ApiContentSelector({
     }
   }, [open]);
 
-  const query = useMemo<ListQuery>(() => ({ where: and(textSearch(term)), size: PAGE, sort: "name" }), [term]);
+  // Receita pede as referências, para mostrar o produto quando ela não tem nome.
+  const query = useMemo<ListQuery>(
+    () => ({ where: and(textSearch(term)), size: PAGE, sort: "name", references: tab === "recipes" }),
+    [term, tab],
+  );
   const list = useContentList<Choice>(gameId, tab, query, { enabled: open });
   // A cor da raridade contorna o ícone, como nas listagens de item e entidade.
   const rarities = useRarities(gameId);
@@ -81,14 +88,18 @@ export function ApiContentSelector({
   const loading = list.isPending;
   const total = list.data?.total ?? 0;
   const choices: Choice[] = list.data?.content ?? [];
+  const references = useMemo(() => new ReferenceIndex(list.data?.references), [list.data]);
 
-  const toReference = (choice: Choice): ResolvedReference => ({
-    kind,
-    extId: choice.extId,
-    resolvedKind: kind,
-    name: choice.name,
-    iconMediaId: currentMedia(choice.media, "icon") ?? currentMedia(choice.media, "screenshot"),
-  });
+  const toReference = (choice: Choice): ResolvedReference => {
+    const product = choice.outputs?.[0] ? references.find(choice.outputs[0].target) : undefined;
+    return {
+      kind,
+      extId: choice.extId,
+      resolvedKind: kind,
+      name: choice.name ?? product?.name ?? null,
+      iconMediaId: currentMedia(choice.media, "icon") ?? currentMedia(choice.media, "screenshot") ?? product?.iconMediaId ?? null,
+    };
+  };
 
   return (
     <>
@@ -202,7 +213,7 @@ export function ApiContentSelector({
                           disableLink
                         />
                         <Typography variant="caption" sx={{ fontWeight: isSelected ? 700 : 500, color: isSelected ? "primary.main" : "text.primary" }}>
-                          {choice.name ?? choice.extId}
+                          {reference.name ?? choice.extId}
                         </Typography>
                       </Box>
                     </Grid>
@@ -230,6 +241,8 @@ export function ApiContentSelector({
               kind: "item",
               extId,
               resolvedKind: "item",
+              name: null,
+              iconMediaId: null,
             });
           }}
         />

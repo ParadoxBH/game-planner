@@ -5,12 +5,16 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.paradoxbh.gameplannerserver.content.model.ContentPage;
 import com.paradoxbh.gameplannerserver.content.service.CraftingService;
+import com.paradoxbh.gameplannerserver.content.service.CraftingService.GatheringPlan;
+import com.paradoxbh.gameplannerserver.content.service.CraftingService.GatheringRequest;
 import com.paradoxbh.gameplannerserver.content.service.CraftingService.Plan;
 import com.paradoxbh.gameplannerserver.content.service.CraftingService.Profit;
 import com.paradoxbh.gameplannerserver.content.service.CraftingService.Tree;
@@ -45,6 +49,15 @@ public class CraftingTreeController {
                      @RequestParam List<BigDecimal> amount,
                      @RequestParam(required = false) List<String> choices) {
         return crafting.plan(gameId, target, amount, choices);
+    }
+
+    /**
+     * Quanto falta coletar de cada alvo, descontando o que o jogador tem e o que dá para fabricar só
+     * com isso. É leitura, mas Meus itens pode ser longo demais para a URL, por isso vai no corpo.
+     */
+    @PostMapping("/gathering-plan")
+    public GatheringPlan gathering(@PathVariable String gameId, @RequestBody GatheringRequest request) {
+        return crafting.gather(gameId, request);
     }
 
     /** Rentabilidade de um lote de cada produto do jogo. {@code timed=true} traz só o que tem tempo de receita. */

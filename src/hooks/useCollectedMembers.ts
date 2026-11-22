@@ -18,8 +18,11 @@ function writeStored(key: string, value: unknown) {
   }
 }
 
-/** Estado guardado no navegador pela chave; valor ilegível volta ao padrão. */
-export function useStoredState<T>(key: string, fallback: T): [T, (value: T) => void] {
+/**
+ * Estado guardado no navegador pela chave; valor ilegível volta ao padrão. Como o `useState`, aceita
+ * uma função do valor anterior, para mudanças seguidas não se perderem.
+ */
+export function useStoredState<T>(key: string, fallback: T): [T, (value: T | ((previous: T) => T)) => void] {
   const [value, setValue] = useState<T>(() => readStored(key, fallback));
 
   useEffect(() => {
@@ -27,9 +30,12 @@ export function useStoredState<T>(key: string, fallback: T): [T, (value: T) => v
   }, [key]);
 
   const update = useCallback(
-    (next: T) => {
-      setValue(next);
-      writeStored(key, next);
+    (next: T | ((previous: T) => T)) => {
+      setValue((previous) => {
+        const value = next instanceof Function ? next(previous) : next;
+        writeStored(key, value);
+        return value;
+      });
     },
     [key],
   );

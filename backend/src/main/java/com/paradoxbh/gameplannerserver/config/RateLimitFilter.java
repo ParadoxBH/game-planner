@@ -60,9 +60,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || isQuery(request);
     }
 
-    /** POST .../query é consulta com filtro no corpo, não escrita (ver SecurityConfig). */
+    /** POST .../query e .../gathering-plan são leitura com o pedido no corpo, não escrita (ver SecurityConfig). */
     private static boolean isQuery(HttpServletRequest request) {
-        return "POST".equals(request.getMethod()) && request.getRequestURI().endsWith("/query");
+        return "POST".equals(request.getMethod())
+                && (request.getRequestURI().endsWith("/query") || request.getRequestURI().endsWith("/gathering-plan"));
     }
 
     @Override

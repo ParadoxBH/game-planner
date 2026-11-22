@@ -27,6 +27,7 @@ class AggregationsApiIntegrationTest extends ContentApiTest {
     private static final String TREE = "/api/v1/games/{game}/crafting-tree";
     private static final String PLAN = "/api/v1/games/{game}/crafting-plan";
     private static final String PROFITS = "/api/v1/games/{game}/crafting-profits";
+    private static final String GATHERING = "/api/v1/games/{game}/gathering-plan";
 
     @Autowired
     ApiCacheFilter cacheFilter;
@@ -386,6 +387,95 @@ class AggregationsApiIntegrationTest extends ContentApiTest {
 
         mvc.perform(get(PLAN, game).param("target", "item:tabua").param("amount", "1", "2"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void gatheringPlanDiscountsWhatIsOwnedAndCraftsOnlyFromIt() throws Exception {
+        create("items", "{ 'extId': 'tabua', 'name': 'Tabua' }");
+        createTabua();
+        create("recipes", """
+                { 'extId': 'serrar', 'name': 'Serrar',
+                  'inputs': [ { 'target': { 'kind': 'item', 'extId': 'tronco' }, 'amount': 1 } ],
+                  'outputs': [ { 'target': { 'kind': 'item', 'extId': 'madeira' }, 'amount': 2 } ] }
+                """);
+
+        // Preciso de 10 tábuas e tenho 1. Cada tronco vira 2 madeiras, que viram 4 tábuas com o serrote,
+        // que não é gasto: os 2 troncos dão 8. Falta 1, e nada sobra.
+        send(post(GATHERING, game), null, json("""
+                { 'targets': [ { 'target': { 'kind': 'item', 'extId': 'tabua' }, 'amount': 10 } ],
+                  'owned': [
+                    { 'target': { 'kind': 'item', 'extId': 'tabua' }, 'amount': 1 },
+                    { 'target': { 'kind': 'item', 'extId': 'tronco' }, 'amount': 2 },
+                    { 'target': { 'kind': 'item', 'extId': 'serrote' }, 'amount': 1 } ] }
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets[0].name").value("Tabua"))
+                .andExpect(jsonPath("$.targets[0].owned").value(1))
+                .andExpect(jsonPath("$.targets[0].crafted").value(8))
+                .andExpect(jsonPath("$.targets[0].missing").value(1))
+                // O intermediário vem antes da receita que o usa; só o tronco sai de Meus itens.
+                .andExpect(jsonPath("$.targets[0].crafts[*].recipe", contains("serrar", "fazer_tabua")))
+                .andExpect(jsonPath("$.targets[0].crafts[0].name").value("Serrar"))
+                .andExpect(jsonPath("$.targets[0].crafts[0].batches").value(2))
+                .andExpect(jsonPath("$.targets[0].crafts[0].consumed[0].target.extId").value("tronco"))
+                .andExpect(jsonPath("$.targets[0].crafts[0].consumed[0].amount").value(2))
+                .andExpect(jsonPath("$.targets[0].crafts[1].batches").value(2))
+                .andExpect(jsonPath("$.targets[0].crafts[1].consumed.length()").value(0))
+                .andExpect(jsonPath("$.targets[0].crafts[1].stations[0].extId").value("bancada"))
+                .andExpect(jsonPath("$.used[*].target.extId", containsInAnyOrder("tabua", "tronco")))
+                .andExpect(jsonPath("$.leftovers.length()").value(0));
+    }
+
+    @Test
+    void gatheringPlanKeepsWhatAnotherTargetNeedsAndRequiresTheTool() throws Exception {
+        createTabua();
+
+        // A madeira que tenho é alvo também: fica reservada para ele e não vira tábua.
+        send(post(GATHERING, game), null, json("""
+                { 'targets': [
+                    { 'target': { 'kind': 'item', 'extId': 'tabua' }, 'amount': 4 },
+                    { 'target': { 'kind': 'item', 'extId': 'madeira' }, 'amount': 2 } ],
+                  'owned': [
+                    { 'target': { 'kind': 'item', 'extId': 'madeira' }, 'amount': 2 },
+                    { 'target': { 'kind': 'item', 'extId': 'serrote' }, 'amount': 1 } ] }
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets[0].crafted").value(0))
+                .andExpect(jsonPath("$.targets[0].missing").value(4))
+                .andExpect(jsonPath("$.targets[1].owned").value(2))
+                .andExpect(jsonPath("$.targets[1].missing").value(0));
+
+        // Sem o serrote, que não é gasto mas é exigido, a madeira de sobra não vira tábua.
+        send(post(GATHERING, game), null, json("""
+                { 'targets': [ { 'target': { 'kind': 'item', 'extId': 'tabua' }, 'amount': 4 } ],
+                  'owned': [ { 'target': { 'kind': 'item', 'extId': 'madeira' }, 'amount': 2 } ] }
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets[0].crafted").value(0))
+                .andExpect(jsonPath("$.targets[0].missing").value(4))
+                .andExpect(jsonPath("$.used.length()").value(0));
+
+        send(post(GATHERING, game), null, json("{ 'targets': [], 'owned': [] }"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void gatheringPlanAcceptsAnyMemberOfACategoryTarget() throws Exception {
+        create("items", "{ 'extId': 'tomate', 'name': 'Tomate', 'categories': ['vegetal'] }");
+        create("items", "{ 'extId': 'alface', 'name': 'Alface', 'categories': ['vegetal'] }");
+
+        // Ingrediente "qualquer vegetal": os membros se somam, e o que não é membro não conta.
+        send(post(GATHERING, game), null, json("""
+                { 'targets': [ { 'target': { 'kind': 'category', 'extId': 'vegetal' }, 'amount': 5 } ],
+                  'owned': [
+                    { 'target': { 'kind': 'item', 'extId': 'tomate' }, 'amount': 2 },
+                    { 'target': { 'kind': 'item', 'extId': 'alface' }, 'amount': 1 },
+                    { 'target': { 'kind': 'item', 'extId': 'pedra' }, 'amount': 9 } ] }
+                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.targets[0].owned").value(3))
+                .andExpect(jsonPath("$.targets[0].missing").value(2))
+                .andExpect(jsonPath("$.used[*].target.extId", containsInAnyOrder("tomate", "alface")));
     }
 
     @Test

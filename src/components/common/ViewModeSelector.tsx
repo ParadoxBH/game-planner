@@ -7,9 +7,13 @@ export type ViewMode = "cards" | "list" | "icons";
 interface ViewModeSelectorProps {
   mode: ViewMode;
   onChange: (mode: ViewMode) => void;
+  /** Modos oferecidos. Padrão: todos. */
+  modes?: ViewMode[];
 }
 
-export function ViewModeSelector({ mode, onChange }: ViewModeSelectorProps) {
+const ALL_MODES: ViewMode[] = ["cards", "list", "icons"];
+
+export function ViewModeSelector({ mode, onChange, modes = ALL_MODES }: ViewModeSelectorProps) {
   const handleModeChange = (_: React.MouseEvent<HTMLElement>, nextMode: ViewMode | null) => {
     if (nextMode !== null) {
       onChange(nextMode);
@@ -41,21 +45,21 @@ export function ViewModeSelector({ mode, onChange }: ViewModeSelectorProps) {
         }
       }}
     >
-      {!isMobile && <ToggleButton value="cards">
+      {!isMobile && modes.includes("cards") && <ToggleButton value="cards">
         <Tooltip title="Cards">
           <GridView sx={{ fontSize: 20 }} />
         </Tooltip>
       </ToggleButton>}
-      <ToggleButton value="list">
+      {modes.includes("list") && <ToggleButton value="list">
         <Tooltip title="Lista">
           <ViewList sx={{ fontSize: 20 }} />
         </Tooltip>
-      </ToggleButton>
-      <ToggleButton value="icons">
+      </ToggleButton>}
+      {modes.includes("icons") && <ToggleButton value="icons">
         <Tooltip title="Ícones">
           <ViewModule sx={{ fontSize: 20 }} />
         </Tooltip>
-      </ToggleButton>
+      </ToggleButton>}
     </ToggleButtonGroup>
   );
 }

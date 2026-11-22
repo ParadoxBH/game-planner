@@ -586,6 +586,43 @@ export interface CraftingPlan {
   revenue: CurrencyAmount[];
 }
 
+/** Alvo e quantidade, no pedido do plano de coleta. */
+export interface GatheringQuantity {
+  target: Reference;
+  amount: number;
+}
+
+/** Receita feita só com Meus itens; `consumed` é o que ela gasta direto de lá. */
+export interface GatheringCraft {
+  recipe: string;
+  name: string | null;
+  batches: number;
+  stations: ResolvedReference[];
+  consumed: CraftAmount[];
+}
+
+/**
+ * `owned`: quanto do próprio alvo o jogador já tem; `crafted`: quanto sai das receitas feitas com o
+ * resto de Meus itens; `missing`: o que falta coletar. `crafts` na ordem em que são feitas.
+ */
+export interface GatheringTarget {
+  target: Reference;
+  name: string | null;
+  iconMediaId: string | null;
+  needed: number;
+  owned: number;
+  crafted: number;
+  missing: number;
+  crafts: GatheringCraft[];
+}
+
+/** `used`: o que sai de Meus itens, somando todos os alvos; `leftovers`: o que as receitas produzem além. */
+export interface GatheringPlan {
+  targets: GatheringTarget[];
+  used: CraftAmount[];
+  leftovers: CraftAmount[];
+}
+
 /** Rentabilidade de um lote (ou pacote, sem receita) de um produto. Campos ausentes não se aplicam. */
 export interface CraftProfit {
   target: Reference;
@@ -845,6 +882,15 @@ export const contentApi = {
     });
     choices.forEach((choice) => params.append("choices", choice));
     return apiRequest<CraftingPlan>(`${gamePath(gameId)}/crafting-plan?${params}`, { signal });
+  },
+
+  /** POST, porque Meus itens pode não caber na URL; é leitura, aberta sem login. */
+  gatheringPlan(gameId: string, targets: GatheringQuantity[], owned: GatheringQuantity[], signal?: AbortSignal) {
+    return apiRequest<GatheringPlan>(`${gamePath(gameId)}/gathering-plan`, {
+      method: "POST",
+      body: { targets, owned },
+      signal,
+    });
   },
 
   craftingProfits(gameId: string, query: ProfitQuery, signal?: AbortSignal) {

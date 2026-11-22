@@ -55,7 +55,9 @@ public class SecurityConfig {
                         // não dá para expressá-la num matcher de rota.
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").permitAll()
                         // Consulta filtrada leva o QueryJson no corpo, por isso é POST, mas é leitura.
+                        // O plano de coleta leva Meus itens no corpo pelo mesmo motivo.
                         .requestMatchers(HttpMethod.POST, "/api/v1/games/*/*/query",
+                                "/api/v1/games/*/gathering-plan",
                                 "/api/v1/games/*/maps/*/spawn-points/query",
                                 "/api/v1/games/*/maps/*/spawn-points/rules").permitAll()
                         .requestMatchers("/api/v1/auth/register", "/api/v1/auth/login",

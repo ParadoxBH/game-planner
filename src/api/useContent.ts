@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type ListQuery, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
+import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type ListQuery, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
 import { useEventFilter } from "../context/EventFilterContext";
 import { and, inActiveEvents, listingSort, listingWhere, rule, type FilterValues, type QueryGroup } from "./query";
 
@@ -191,6 +191,16 @@ export function useCraftingPlan(gameId: string | undefined, targets: { target: s
   return useQuery({
     queryKey: ["crafting-plan", gameId, targets, choices],
     queryFn: ({ signal }) => contentApi.craftingPlan(gameId!, targets, choices, signal),
+    enabled: Boolean(gameId) && targets.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Plano de coleta. Ao mudar a lista ou Meus itens, mantém o plano anterior até chegar o novo. */
+export function useGatheringPlan(gameId: string | undefined, targets: GatheringQuantity[], owned: GatheringQuantity[]) {
+  return useQuery({
+    queryKey: ["gathering-plan", gameId, targets, owned],
+    queryFn: ({ signal }) => contentApi.gatheringPlan(gameId!, targets, owned, signal),
     enabled: Boolean(gameId) && targets.length > 0,
     placeholderData: keepPreviousData,
   });

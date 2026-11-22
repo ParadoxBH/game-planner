@@ -1,7 +1,8 @@
 import type { ComponentType } from "react";
-import { Calculate, Payments } from "@mui/icons-material";
+import { Backpack, Calculate, Payments } from "@mui/icons-material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import { CraftingCalculator } from "./CraftingCalculator";
+import { GatheringPlanner } from "./GatheringPlanner";
 import { ProfitabilityCalculator } from "./ProfitabilityCalculator";
 import { ProfitPerTimeCalculator } from "./ProfitPerTimeCalculator";
 
@@ -18,6 +19,7 @@ export interface ToolGroup {
 export const TOOL_GROUPS = {
   calculator: { label: "Calculadora", icon: Calculate },
   finance: { label: "Financeiro", icon: Payments },
+  gathering: { label: "Coleta", icon: Backpack },
 } satisfies Record<string, ToolGroup>;
 
 export type ToolGroupId = keyof typeof TOOL_GROUPS;
@@ -61,6 +63,14 @@ export const GAME_TOOLS: GameTool[] = [
     menuLabel: "Lucro por tempo",
     description: "Analise quais itens rendem mais lucro por tempo, ideal para plantações e geradores automáticos.",
     component: ProfitPerTimeCalculator,
+  },
+  {
+    id: "gathering",
+    group: "gathering",
+    title: "Planejador de Coleta",
+    menuLabel: "Planejador de coleta",
+    description: "Monte a lista do que precisa juntar, marque o que já tem e veja onde encontrar e como fazer cada item.",
+    component: GatheringPlanner,
   },
 ];
 

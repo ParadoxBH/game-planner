@@ -57,6 +57,10 @@ public class CraftingService {
     public static final int MAX_NODES = 5_000;
     public static final int MAX_DEPTH = 64;
     public static final int MAX_PLAN_TARGETS = 100;
+    public static final int MAX_OWNED = 2_000;
+    /** Lotes tentados por plano de coleta; passando disso, o que não deu para fabricar fica como falta. */
+    public static final int MAX_GATHER_ATTEMPTS = 20_000;
+    public static final int MAX_GATHER_DEPTH = 8;
 
     /**
      * {@code amount} é o que o pai pede; {@code fromStock}, quanto disso veio do que sobrou antes;
@@ -114,6 +118,32 @@ public class CraftingService {
 
     /** Vários alvos numa árvore só: o que sobra de um serve ao próximo. {@code revenue} é a venda pelo preço base. */
     public record Plan(List<Node> roots, Totals totals, List<CurrencyAmount> revenue) {
+    }
+
+    /** Alvo e quantidade, no pedido do plano de coleta. */
+    public record Quantity(Reference target, BigDecimal amount) {
+    }
+
+    /** {@code targets}: o que é preciso juntar, por prioridade; {@code owned}: o que o jogador já tem. */
+    public record GatheringRequest(List<Quantity> targets, List<Quantity> owned) {
+    }
+
+    /** Receita feita só com o que o jogador tem; {@code consumed}: o que ela gasta direto de Meus itens. */
+    public record GatheringCraft(String recipe, String name, BigDecimal batches, List<ResolvedReference> stations,
+                                 List<Amount> consumed) {
+    }
+
+    /**
+     * {@code owned}: quanto do próprio alvo o jogador já tem; {@code crafted}: quanto sai das receitas
+     * feitas com o resto de Meus itens; {@code missing}: o que falta coletar. {@code crafts}: as receitas
+     * na ordem em que são feitas, as dos intermediários antes.
+     */
+    public record GatheringTarget(Reference target, String name, String iconMediaId, BigDecimal needed,
+                                  BigDecimal owned, BigDecimal crafted, BigDecimal missing, List<GatheringCraft> crafts) {
+    }
+
+    /** {@code used}: o que sai de Meus itens, somando todos os alvos; {@code leftovers}: o que as receitas produzem além. */
+    public record GatheringPlan(List<GatheringTarget> targets, List<Amount> used, List<Amount> leftovers) {
     }
 
     /**
@@ -291,6 +321,120 @@ public class CraftingService {
         Map<String, List<NameRow>> names = names(gameId, builder.ids);
         return new Plan(drafts.stream().map(draft -> convert(draft, names)).toList(),
                 totals(drafts, builder, names), currencyAmounts(revenue, currencies, names));
+    }
+
+    /**
+     * Plano de coleta: para cada alvo, na ordem pedida, quanto o jogador já tem dele, quanto dá para
+     * fabricar só com o que ele tem e quanto falta coletar.
+     *
+     * Alvo que é categoria (ingrediente de receita, por exemplo) aceita qualquer membro que o jogador
+     * tenha, misturando membros, e não é fabricado.
+     *
+     * Primeiro cada alvo reserva o que o jogador tem dele mesmo, para um alvo não ser gasto como
+     * ingrediente de outro. Depois, na ordem, cada um é fabricado lote a lote com o resto: um lote só
+     * entra se todos os ingredientes saem de Meus itens, direto ou fabricados também com eles. Não há
+     * compra nem coleta de ingrediente. Ferramenta (ingrediente não consumido) basta ter. Só conta o
+     * produto certo da receita; o que sobra dela serve aos lotes e alvos seguintes.
+     */
+    public GatheringPlan gather(String gameId, GatheringRequest request) {
+        access.requireReadable(gameId);
+        List<Quantity> targets = request == null || request.targets() == null ? List.of() : request.targets();
+        List<Quantity> owned = request == null || request.owned() == null ? List.of() : request.owned();
+        if (targets.isEmpty()) {
+            throw ApiException.badRequest("targets é obrigatório");
+        }
+        if (targets.size() > MAX_PLAN_TARGETS) {
+            throw ApiException.badRequest("o plano aceita até " + MAX_PLAN_TARGETS + " alvos");
+        }
+        if (owned.size() > MAX_OWNED) {
+            throw ApiException.badRequest("owned aceita até " + MAX_OWNED + " itens");
+        }
+        targets.forEach(entry -> requireQuantity(entry, "targets", false));
+        owned.forEach(entry -> requireQuantity(entry, "owned", true));
+
+        Gatherer gatherer = new Gatherer(load(gameId), owned);
+        List<BigDecimal> fromOwned = targets.stream()
+                .map(entry -> gatherer.takeAny(entry.target(), positive(entry.amount())))
+                .toList();
+
+        Set<String> ids = new HashSet<>();
+        List<GatheringDraft> drafts = new ArrayList<>();
+        for (int i = 0; i < targets.size(); i++) {
+            Quantity entry = targets.get(i);
+            BigDecimal needed = positive(entry.amount());
+            int firstBatch = gatherer.log.size();
+            BigDecimal crafted = gatherer.craft(entry.target(), needed.subtract(fromOwned.get(i)));
+            drafts.add(new GatheringDraft(entry.target(), needed, fromOwned.get(i), crafted,
+                    List.copyOf(gatherer.log.subList(firstBatch, gatherer.log.size()))));
+            ids.add(entry.target().extId());
+        }
+        gatherer.log.forEach(batch -> {
+            ids.add(batch.recipe);
+            gatherer.graph.recipes.get(batch.recipe).stations().forEach(station -> ids.add(station.extId()));
+            batch.consumed.keySet().forEach(key -> ids.add(gatherer.references.get(key).extId()));
+        });
+        gatherer.produced.keySet().forEach(key -> ids.add(gatherer.references.get(key).extId()));
+
+        Map<String, List<NameRow>> names = names(gameId, ids);
+        Map<String, BigDecimal> used = new LinkedHashMap<>();
+        gatherer.initial.forEach((key, amount) -> {
+            BigDecimal spent = amount.subtract(gatherer.owned.getOrDefault(key, BigDecimal.ZERO));
+            if (spent.signum() > 0) {
+                used.put(key, spent);
+            }
+        });
+        return new GatheringPlan(
+                drafts.stream().map(draft -> gatheringTarget(draft, gatherer, names)).toList(),
+                amounts(used, gatherer.references, names),
+                amounts(positiveOnly(gatherer.produced), gatherer.references, names));
+    }
+
+    private static void requireQuantity(Quantity entry, String field, boolean zeroAllowed) {
+        if (entry == null || entry.target() == null) {
+            throw ApiException.badRequest(field + ": informe target e amount");
+        }
+        ExtIds.require(entry.target().extId(), field);
+        if (entry.amount() == null || entry.amount().signum() < 0 || (!zeroAllowed && entry.amount().signum() == 0)) {
+            throw ApiException.badRequest(field + ": amount precisa ser maior que zero");
+        }
+    }
+
+    private static Map<String, BigDecimal> positiveOnly(Map<String, BigDecimal> values) {
+        Map<String, BigDecimal> result = new LinkedHashMap<>();
+        values.forEach((key, amount) -> {
+            if (amount.signum() > 0) {
+                result.put(key, amount);
+            }
+        });
+        return result;
+    }
+
+    private record GatheringDraft(Reference target, BigDecimal needed, BigDecimal owned, BigDecimal crafted,
+                                  List<GatherBatch> batches) {
+    }
+
+    private static GatheringTarget gatheringTarget(GatheringDraft draft, Gatherer gatherer, Map<String, List<NameRow>> names) {
+        // Lotes da mesma receita viram uma linha, na ordem em que a receita apareceu.
+        Map<String, BigDecimal> batches = new LinkedHashMap<>();
+        Map<String, Map<String, BigDecimal>> consumed = new LinkedHashMap<>();
+        for (GatherBatch batch : draft.batches()) {
+            batches.merge(batch.recipe, BigDecimal.ONE, BigDecimal::add);
+            Map<String, BigDecimal> total = consumed.computeIfAbsent(batch.recipe, key -> new LinkedHashMap<>());
+            batch.consumed.forEach((key, amount) -> total.merge(key, amount, BigDecimal::add));
+        }
+        List<GatheringCraft> crafts = batches.entrySet().stream().map(entry -> {
+            NameRow recipe = find(names, "recipe", entry.getKey());
+            return new GatheringCraft(entry.getKey(), recipe == null ? null : recipe.name(), entry.getValue(),
+                    gatherer.graph.recipes.get(entry.getKey()).stations().stream()
+                            .map(station -> resolved(names, station)).toList(),
+                    amounts(consumed.get(entry.getKey()), gatherer.references, names));
+        }).toList();
+
+        NameRow row = find(names, draft.target().kind(), draft.target().extId());
+        BigDecimal missing = draft.needed().subtract(draft.owned()).subtract(draft.crafted()).max(BigDecimal.ZERO);
+        return new GatheringTarget(draft.target(), row == null ? null : row.name(), row == null ? null : row.iconMediaId(),
+                draft.needed(), draft.owned().stripTrailingZeros(), draft.crafted().stripTrailingZeros(),
+                missing.stripTrailingZeros(), crafts);
     }
 
     /**
@@ -659,6 +803,246 @@ public class CraftingService {
                 stock.merge(key(target), amount, BigDecimal::add);
                 stockTargets.putIfAbsent(key(target), target);
             }
+        }
+    }
+
+    /** Um lote feito no plano de coleta; {@code consumed}: o que ele tirou de Meus itens, por chave de alvo. */
+    private static final class GatherBatch {
+        final String recipe;
+        final Map<String, BigDecimal> consumed = new LinkedHashMap<>();
+
+        GatherBatch(String recipe) {
+            this.recipe = recipe;
+        }
+    }
+
+    /** Fabrica com o que o jogador tem; cada tentativa de lote que não fecha é desfeita por inteiro. */
+    private static final class Gatherer {
+        final Graph graph;
+        /** O que o jogador tinha, por chave de alvo. */
+        final Map<String, BigDecimal> initial = new LinkedHashMap<>();
+        /** O que ainda resta do que ele tinha. */
+        Map<String, BigDecimal> owned;
+        /** O que as receitas produziram e ainda não foi usado. */
+        Map<String, BigDecimal> produced = new LinkedHashMap<>();
+        final Map<String, Reference> references = new HashMap<>();
+        final List<GatherBatch> log = new ArrayList<>();
+        /** Códigos que dá para ter: os de Meus itens e o que sai de receita feita só com eles. */
+        final Set<String> reachable = new HashSet<>();
+        /** Receitas que só pedem o que dá para ter e gastam alguma coisa. */
+        final Set<String> craftable = new HashSet<>();
+        int attempts;
+
+        Gatherer(Graph graph, List<Quantity> owned) {
+            this.graph = graph;
+            for (Quantity entry : owned) {
+                if (entry.amount().signum() > 0) {
+                    initial.merge(key(entry.target()), entry.amount(), BigDecimal::add);
+                    references.putIfAbsent(key(entry.target()), entry.target());
+                    reachable.add(entry.target().extId());
+                }
+            }
+            this.owned = new LinkedHashMap<>(initial);
+            expandReachable();
+        }
+
+        /** Ponto fixo: receita cujos ingredientes dá para ter torna o produto alcançável também. */
+        private void expandReachable() {
+            boolean changed = true;
+            while (changed) {
+                changed = false;
+                for (Map.Entry<String, RecipeRow> entry : graph.recipes.entrySet()) {
+                    RecipeRow recipe = entry.getValue();
+                    if (craftable.contains(entry.getKey()) || recipe.inputs().stream().allMatch(Input::notConsumed)
+                            || !recipe.inputs().stream().allMatch(this::reachable)) {
+                        continue;
+                    }
+                    craftable.add(entry.getKey());
+                    changed = true;
+                    recipe.outputs().stream().filter(Gatherer::certain).forEach(output -> reachable.add(output.target().extId()));
+                }
+            }
+        }
+
+        private boolean reachable(Input input) {
+            if ("category".equals(input.target().kind())) {
+                return graph.categoryMembers.getOrDefault(input.target().extId(), List.of()).stream()
+                        .anyMatch(member -> reachable.contains(member.extId()));
+            }
+            return reachable.contains(input.target().extId());
+        }
+
+        private static boolean certain(Output output) {
+            return output.chance() == null || output.chance().compareTo(BigDecimal.ONE) >= 0;
+        }
+
+        /** Receitas que podem dar o alvo agora, no nível pedido, em ordem de código. */
+        private List<Output> producers(Reference target, Integer level, String levelOperator) {
+            return matching(graph.producers, target, Output::target).stream()
+                    .filter(output -> craftable.contains(output.recipe()) && certain(output))
+                    .filter(output -> Requirement.accepts(level, levelOperator, levelOf(output)))
+                    .sorted(Comparator.comparing(Output::recipe))
+                    .toList();
+        }
+
+        private Integer levelOf(Output output) {
+            return output.level() != null ? output.level() : graph.levels.get(output.target().extId());
+        }
+
+        /** Fabrica o quanto der do alvo, até {@code amount}, lote a lote; devolve quanto saiu. */
+        BigDecimal craft(Reference target, BigDecimal amount) {
+            BigDecimal rest = amount;
+            for (Output output : rest.signum() > 0 ? producers(target, null, null) : List.<Output>of()) {
+                while (rest.signum() > 0) {
+                    Snapshot snapshot = snapshot();
+                    Deque<String> path = new ArrayDeque<>();
+                    if (!batch(output, path, 0)) {
+                        restore(snapshot);
+                        break;
+                    }
+                    rest = rest.subtract(take(target, rest, null, null, null));
+                }
+            }
+            return amount.subtract(rest);
+        }
+
+        /** Um lote da receita: tira os ingredientes (fabricando o que faltar) e guarda o que sai. */
+        private boolean batch(Output output, Deque<String> path, int depth) {
+            if (++attempts > MAX_GATHER_ATTEMPTS || depth > MAX_GATHER_DEPTH) {
+                return false;
+            }
+            RecipeRow recipe = graph.recipes.get(output.recipe());
+            GatherBatch batch = new GatherBatch(output.recipe());
+            path.push(output.target().extId());
+            try {
+                for (Input input : recipe.inputs()) {
+                    boolean ok = input.notConsumed() ? has(input)
+                            : "category".equals(input.target().kind()) ? takeCategory(input, batch)
+                            : obtain(input.target(), input.amount(), input.level(), input.levelOperator(), batch, path, depth);
+                    if (!ok) {
+                        return false;
+                    }
+                }
+            } finally {
+                path.pop();
+            }
+            recipe.outputs().stream().filter(Gatherer::certain).forEach(made -> {
+                produced.merge(key(made.target()), made.amount(), BigDecimal::add);
+                references.putIfAbsent(key(made.target()), made.target());
+            });
+            log.add(batch);
+            return true;
+        }
+
+        /** Tudo ou nada: tira o alvo de Meus itens e fabrica o que faltar; quem chama desfaz se falhar. */
+        private boolean obtain(Reference target, BigDecimal amount, Integer level, String levelOperator,
+                               GatherBatch consumer, Deque<String> path, int depth) {
+            BigDecimal rest = amount.subtract(take(target, amount, level, levelOperator, consumer));
+            if (rest.signum() == 0) {
+                return true;
+            }
+            if (!reachable.contains(target.extId()) || path.contains(target.extId())) {
+                return false;
+            }
+            for (Output output : producers(target, level, levelOperator)) {
+                while (rest.signum() > 0) {
+                    Snapshot snapshot = snapshot();
+                    if (!batch(output, path, depth + 1)) {
+                        restore(snapshot);
+                        break;
+                    }
+                    rest = rest.subtract(take(target, rest, level, levelOperator, consumer));
+                }
+                if (rest.signum() == 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** Como {@link #take}, mas alvo que é categoria tira de qualquer membro, até {@code need}. */
+        BigDecimal takeAny(Reference target, BigDecimal need) {
+            if (!"category".equals(target.kind())) {
+                return take(target, need, null, null, null);
+            }
+            BigDecimal taken = BigDecimal.ZERO;
+            for (Reference member : graph.categoryMembers.getOrDefault(target.extId(), List.of())) {
+                if (taken.compareTo(need) >= 0) {
+                    break;
+                }
+                taken = taken.add(take(member, need.subtract(taken), null, null, null));
+            }
+            return taken;
+        }
+
+        /**
+         * Tira até {@code need} do alvo: primeiro do que as receitas produziram, depois de Meus itens.
+         * O que sai de Meus itens fica anotado em {@code consumer}, quando há.
+         */
+        BigDecimal take(Reference target, BigDecimal need, Integer level, String levelOperator, GatherBatch consumer) {
+            if (!Requirement.accepts(level, levelOperator, graph.levels.get(target.extId()))) {
+                return BigDecimal.ZERO;
+            }
+            BigDecimal fromProduced = takeFrom(produced, target, need, null);
+            return fromProduced.add(takeFrom(owned, target, need.subtract(fromProduced), consumer));
+        }
+
+        private BigDecimal takeFrom(Map<String, BigDecimal> stock, Reference target, BigDecimal need, GatherBatch consumer) {
+            BigDecimal taken = BigDecimal.ZERO;
+            for (Map.Entry<String, BigDecimal> entry : stock.entrySet()) {
+                if (taken.compareTo(need) >= 0) {
+                    break;
+                }
+                if (entry.getValue().signum() > 0 && sameTarget(references.get(entry.getKey()), target)) {
+                    BigDecimal use = entry.getValue().min(need.subtract(taken));
+                    entry.setValue(entry.getValue().subtract(use));
+                    taken = taken.add(use);
+                    if (consumer != null) {
+                        consumer.consumed.merge(entry.getKey(), use, BigDecimal::add);
+                    }
+                }
+            }
+            return taken;
+        }
+
+        /** Ferramenta: basta ter, no nível pedido; não é gasta. */
+        private boolean has(Input input) {
+            BigDecimal available = BigDecimal.ZERO;
+            for (Map<String, BigDecimal> stock : List.of(owned, produced)) {
+                for (Map.Entry<String, BigDecimal> entry : stock.entrySet()) {
+                    Reference held = references.get(entry.getKey());
+                    if (sameTarget(held, input.target())
+                            && Requirement.accepts(input.level(), input.levelOperator(), graph.levels.get(held.extId()))) {
+                        available = available.add(entry.getValue());
+                    }
+                }
+            }
+            return available.compareTo(input.amount()) >= 0;
+        }
+
+        /** Categoria: qualquer membro que o jogador tenha serve, misturando membros; sem fabricar. */
+        private boolean takeCategory(Input input, GatherBatch batch) {
+            BigDecimal rest = input.amount();
+            for (Reference member : graph.categoryMembers.getOrDefault(input.target().extId(), List.of())) {
+                if (rest.signum() == 0) {
+                    break;
+                }
+                rest = rest.subtract(take(member, rest, input.level(), input.levelOperator(), batch));
+            }
+            return rest.signum() == 0;
+        }
+
+        private record Snapshot(Map<String, BigDecimal> owned, Map<String, BigDecimal> produced, int log) {
+        }
+
+        private Snapshot snapshot() {
+            return new Snapshot(new LinkedHashMap<>(owned), new LinkedHashMap<>(produced), log.size());
+        }
+
+        private void restore(Snapshot snapshot) {
+            owned = snapshot.owned();
+            produced = snapshot.produced();
+            log.subList(snapshot.log(), log.size()).clear();
         }
     }
 
