@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -55,10 +56,19 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
 
     /**
      * Ocupante com nome, ícone e categorias já resolvidos; nome e ícone nulos quando o alvo não está
-     * cadastrado. {@code respawnDelayMinutes} é o da entidade.
+     * cadastrado. {@code respawnDelayMinutes} é o da entidade. {@code level} é o nível do ocupante naquele
+     * ponto; {@code contentLevel}, {@code rarityCode} e {@code events}, os do item ou entidade. {@code attributes}
+     * traz só as chaves pedidas (o layout do filtro do mapa agrupa por elas).
      */
     public record MarkerOccupant(String kind, String extId, String name, String iconMediaId, BigDecimal chance,
-                                 List<String> categories, Integer respawnDelayMinutes, Integer level) {
+                                 List<String> categories, Integer respawnDelayMinutes, Integer level,
+                                 Integer contentLevel, String rarityCode, List<String> events,
+                                 Map<String, Object> attributes) {
+
+        MarkerOccupant withAttributes(Map<String, Object> values) {
+            return new MarkerOccupant(kind, extId, name, iconMediaId, chance, categories, respawnDelayMinutes, level,
+                    contentLevel, rarityCode, events, values);
+        }
     }
 
     /** {@code truncated} diz se ficou ponto de fora por causa do limite. */
@@ -231,8 +241,9 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
      * Pontos com posição num mapa, no formato compacto do desenho: sem página, até {@code limit},
      * com os mesmos filtros da listagem.
      */
-    public Markers markers(String gameId, String mapId, ContentQuery query, int limit, boolean withConditions) {
-        return compact(gameId, mapId, query, limit, true, withConditions);
+    public Markers markers(String gameId, String mapId, ContentQuery query, int limit, boolean withConditions,
+                           List<String> attributeKeys) {
+        return compact(gameId, mapId, query, limit, true, withConditions, attributeKeys);
     }
 
     /**
@@ -240,12 +251,12 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
      * É o que o mundo procedural tem — regra por bioma, sem coordenada — e o que o avaliador do
      * cliente consome.
      */
-    public Markers rules(String gameId, String mapId, ContentQuery query, int limit) {
-        return compact(gameId, mapId, query, limit, false, true);
+    public Markers rules(String gameId, String mapId, ContentQuery query, int limit, List<String> attributeKeys) {
+        return compact(gameId, mapId, query, limit, false, true, attributeKeys);
     }
 
     private Markers compact(String gameId, String mapId, ContentQuery query, int limit, boolean requirePosition,
-                            boolean withConditions) {
+                            boolean withConditions, List<String> attributeKeys) {
         Map<String, Object> params = new HashMap<>();
         String where = where(gameId, query, params) + " AND t.map_ext_id = :markerMap"
                 + (requirePosition ? " AND t.position IS NOT NULL" : "");
@@ -268,6 +279,8 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
         List<String> ids = rows.stream().map(row -> Rows.string(row, "ext_id")).toList();
 
         Map<String, List<MarkerOccupant>> occupants = new HashMap<>();
+        // Tipo do conteúdo de cada ocupante (item/entidade), para buscar os atributos do lado certo.
+        Map<MarkerOccupant, String> contentKinds = new IdentityHashMap<>();
         jdbc.sql("""
                 SELECT o.spawn_ext_id, o.target_kind, o.target_ext_id, o.chance, o.level, r.name, r.icon_media_id,
                        ARRAY(SELECT cc.category_ext_id FROM content_category cc
@@ -278,8 +291,23 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                              ORDER BY bool_or(coalesce(k.is_primary, false)) DESC, cc.category_ext_id) AS categories,
                        (SELECT e.respawn_delay_minutes FROM entity e
                          WHERE e.game_id = o.game_id AND e.ext_id = o.target_ext_id
-                           AND (o.target_kind IS NULL OR o.target_kind = 'entity')) AS respawn_delay_minutes
+                           AND (o.target_kind IS NULL OR o.target_kind = 'entity')) AS respawn_delay_minutes,
+                       d.kind AS content_kind, d.level AS content_level, d.rarity_code,
+                       ARRAY(SELECT ce.event_ext_id FROM content_event ce
+                             WHERE ce.game_id = o.game_id AND ce.ext_id = o.target_ext_id AND ce.kind = d.kind
+                             ORDER BY ce.event_ext_id) AS content_events
                 FROM spawn_occupant o
+                LEFT JOIN LATERAL (
+                    SELECT x.kind, x.level, x.rarity_code FROM (
+                        SELECT 'item' AS kind, i.level, i.rarity_code FROM item i
+                        WHERE i.game_id = o.game_id AND i.ext_id = o.target_ext_id
+                          AND (o.target_kind IS NULL OR o.target_kind = 'item')
+                        UNION ALL
+                        SELECT 'entity' AS kind, e.level, e.rarity_code FROM entity e
+                        WHERE e.game_id = o.game_id AND e.ext_id = o.target_ext_id
+                          AND (o.target_kind IS NULL OR o.target_kind = 'entity')) x
+                    ORDER BY x.kind
+                    LIMIT 1) d ON true
                 LEFT JOIN LATERAL (
                     SELECT c.name, c.icon_media_id FROM content_ref c
                     WHERE c.game_id = o.game_id AND c.ext_id = o.target_ext_id
@@ -291,12 +319,18 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                 """)
                 .param("game", gameId).param("ids", ids)
                 .query(rs -> {
-                    occupants.computeIfAbsent(rs.getString("spawn_ext_id"), key -> new ArrayList<>())
-                            .add(new MarkerOccupant(rs.getString("target_kind"), rs.getString("target_ext_id"),
-                                    rs.getString("name"), rs.getString("icon_media_id"), rs.getBigDecimal("chance"),
-                                    List.of((String[]) rs.getArray("categories").getArray()),
-                                    (Integer) rs.getObject("respawn_delay_minutes"), (Integer) rs.getObject("level")));
+                    MarkerOccupant occupant = new MarkerOccupant(rs.getString("target_kind"),
+                            rs.getString("target_ext_id"), rs.getString("name"), rs.getString("icon_media_id"),
+                            rs.getBigDecimal("chance"), List.of((String[]) rs.getArray("categories").getArray()),
+                            (Integer) rs.getObject("respawn_delay_minutes"), (Integer) rs.getObject("level"),
+                            (Integer) rs.getObject("content_level"), rs.getString("rarity_code"),
+                            List.of((String[]) rs.getArray("content_events").getArray()), Map.of());
+                    occupants.computeIfAbsent(rs.getString("spawn_ext_id"), key -> new ArrayList<>()).add(occupant);
+                    if (rs.getString("content_kind") != null) {
+                        contentKinds.put(occupant, rs.getString("content_kind"));
+                    }
                 });
+        withAttributes(gameId, occupants, contentKinds, attributeKeys);
 
         Map<String, List<SpawnCondition>> conditions = new HashMap<>();
         if (withConditions) {
@@ -401,5 +435,42 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
         return new SpawnCondition(Rows.string(row, "type"), Rows.string(row, "value"),
                 Rows.reference(row, "target_kind", "target_ext_id"), Rows.decimal(row, "min_value"),
                 Rows.decimal(row, "max_value"), Rows.bool(row, "negated"));
+    }
+
+    /** Preenche {@code attributes} dos ocupantes só com as chaves pedidas, numa query para todos. */
+    private void withAttributes(String gameId, Map<String, List<MarkerOccupant>> occupants,
+                                Map<MarkerOccupant, String> contentKinds, List<String> keys) {
+        List<String> wanted = keys == null ? List.of()
+                : keys.stream().filter(Objects::nonNull).map(String::strip).filter(key -> !key.isEmpty()).distinct()
+                        .limit(20).toList();
+        List<String> targets = contentKinds.keySet().stream().map(MarkerOccupant::extId).distinct().toList();
+        if (wanted.isEmpty() || targets.isEmpty()) {
+            return;
+        }
+        Map<String, Map<String, Object>> values = new HashMap<>();
+        jdbc.sql("""
+                SELECT kind, ext_id, key, value_num, value_text, value_bool FROM content_attribute
+                WHERE game_id = :game AND key IN (:keys) AND ext_id IN (:ids) AND kind IN ('item', 'entity')
+                """)
+                .param("game", gameId).param("keys", wanted).param("ids", targets)
+                .query(rs -> {
+                    Object value = rs.getBigDecimal("value_num");
+                    if (value == null) {
+                        value = rs.getString("value_text");
+                    }
+                    if (value == null) {
+                        value = rs.getObject("value_bool");
+                    }
+                    values.computeIfAbsent(rs.getString("kind") + ":" + rs.getString("ext_id"), k -> new HashMap<>())
+                            .put(rs.getString("key"), value);
+                });
+        if (values.isEmpty()) {
+            return;
+        }
+        occupants.replaceAll((spawn, list) -> list.stream().map(occupant -> {
+            String kind = contentKinds.get(occupant);
+            Map<String, Object> own = kind == null ? null : values.get(kind + ":" + occupant.extId());
+            return own == null ? occupant : occupant.withAttributes(own);
+        }).toList());
     }
 }

@@ -15,6 +15,8 @@ import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 
 interface MapFilterDrawerItemProps {
   label?: string;
+  /** Ícone antes do nome (o do nó do layout). */
+  icon?: ReactNode;
   count?: number;
   max?: number;
   checked?: boolean;
@@ -32,6 +34,7 @@ export function MapFilterDrawerItem({
   isExpanded,
   onClick,
   label,
+  icon,
   chip,
   onExpand,
   count,
@@ -75,6 +78,7 @@ export function MapFilterDrawerItem({
             indeterminate={someSelected}
             onChange={onClick}
           />
+          {icon && <Box sx={{ display: "flex", mr: 0.75 }}>{icon}</Box>}
           <Typography variant="body2" sx={{ fontSize: "0.85rem" }}>
             {label}
           </Typography>

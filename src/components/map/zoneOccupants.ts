@@ -16,7 +16,7 @@ export interface ZoneOccupant {
 /** O que vira um marcador: um ocupante sozinho, ou vários que dividem a categoria principal. */
 export interface ZoneGroup {
   key: string;
-  /** Categoria principal em comum; nulo no marcador de um ocupante só. */
+  /** Chave em comum (categoria principal ou id do nó do layout); nulo no marcador de um ocupante só. */
   category: string | null;
   occupants: ZoneOccupant[];
 }
@@ -72,12 +72,20 @@ export function primaryCategory(occupant: MarkerOccupant, primaryCategories: Rea
   return occupant.categories.find((category) => primaryCategories.has(category)) ?? occupant.categories[0] ?? null;
 }
 
+/** Chave do grupo de um ocupante na zona (categoria principal, nó do layout); null fica sozinho. */
+export type GroupKeyOf = (occupant: MarkerOccupant) => string | null;
+
 /** Junta num marcador os ocupantes que dividem a categoria principal; o resto fica um por marcador. */
 export function groupByPrimaryCategory(occupants: ZoneOccupant[], primaryCategories: ReadonlySet<string>): ZoneGroup[] {
+  return groupOccupants(occupants, (occupant) => primaryCategory(occupant, primaryCategories));
+}
+
+/** Junta num marcador os ocupantes com a mesma chave (2 ou mais); o resto fica um por marcador. */
+export function groupOccupants(occupants: ZoneOccupant[], keyOf: GroupKeyOf): ZoneGroup[] {
   const byCategory = new Map<string, ZoneOccupant[]>();
   const loose: ZoneOccupant[] = [];
   occupants.forEach((entry) => {
-    const category = primaryCategory(entry.occupant, primaryCategories);
+    const category = keyOf(entry.occupant);
     if (category === null) loose.push(entry);
     else byCategory.set(category, [...(byCategory.get(category) ?? []), entry]);
   });
@@ -160,7 +168,7 @@ export function zoneAnchor(location: LocationDocument): [number, number] | null 
 export function zoneMarkers(
   rules: SpawnRule[],
   locations: LocationDocument[],
-  primaryCategories: ReadonlySet<string>,
+  keyOf: GroupKeyOf,
 ): ZoneMarkers[] {
   const occupants = occupantsByZone(rules, locations);
   return locations.flatMap((location) => {
@@ -168,7 +176,7 @@ export function zoneMarkers(
     if (!entries || entries.length === 0) return [];
     const anchor = zoneAnchor(location);
     if (!anchor) return [];
-    return [{ location, anchor, groups: groupByPrimaryCategory(entries, primaryCategories) }];
+    return [{ location, anchor, groups: groupOccupants(entries, keyOf) }];
   });
 }
 

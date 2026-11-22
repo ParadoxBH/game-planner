@@ -20,7 +20,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import FilterListIcon from "@mui/icons-material/FilterList";
 import SelectAllIcon from "@mui/icons-material/SelectAll";
 import DeselectIcon from "@mui/icons-material/Deselect";
-import { useState } from "react";
+import React, { useState } from "react";
 import type {
   LocationDocument,
   MapMarker,
@@ -166,6 +166,8 @@ interface MapFilterDrawerProps {
   setVisibleEntities: (entities: string[]) => void;
   hideCollected: boolean;
   setHideCollected: (hide: boolean) => void;
+  /** Árvore do layout do admin: quando vem, ocupa o lugar da lista automática de categorias. */
+  layoutTree?: React.ReactNode;
 }
 
 export const MapFilterDrawer = ({
@@ -181,6 +183,7 @@ export const MapFilterDrawer = ({
   setVisibleEntities,
   hideCollected,
   setHideCollected,
+  layoutTree,
 }: MapFilterDrawerProps) => {
   const [open, setOpen] = useState(false);
   const [expandedCategories, setExpandedCategories] = useState<
@@ -505,7 +508,7 @@ export const MapFilterDrawer = ({
             >
               Categorias e ocupantes
             </Typography>
-            <List dense disablePadding>
+            {layoutTree ?? <List dense disablePadding>
               {stats.categories.map(([category, data], index) => {
                 const children = Object.keys(data.entities);
                 const visibleChildren = children.filter((id) =>
@@ -536,98 +539,15 @@ export const MapFilterDrawer = ({
                     ]}
                     onClick={() => toggleCategory(category)}
                   >
-                    <Box
-                      sx={{
-                        p: 1,
-                        pl: 2,
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: 1,
-                      }}
-                    >
-                      {Object.entries(data.entities).map(
-                        ([entityId, entity]) => {
-                          const isVisible = visibleEntities.includes(entityId);
-                          return (
-                            <Tooltip
-                              key={entityId}
-                              title={`${entity.name} (${entity.count})`}
-                              arrow
-                            >
-                              <Box
-                                onClick={() => toggleEntity(entityId, category)}
-                                sx={{
-                                  width: 42,
-                                  height: 42,
-                                  borderRadius: 1,
-                                  border: 1,
-                                  borderColor: isVisible
-                                    ? "primary.main"
-                                    : "divider",
-                                  bgcolor: isVisible
-                                    ? "rgba(255, 68, 0, 0.15)"
-                                    : "rgba(255,255,255,0.03)",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  cursor: "pointer",
-                                  position: "relative",
-                                  transition: "all 0.2s",
-                                  "&:hover": {
-                                    transform: "translateY(-2px)",
-                                  },
-                                }}
-                              >
-                                {entity.iconMediaId ? (
-                                  <img
-                                    src={mediaUrl(entity.iconMediaId)}
-                                    style={{
-                                      width: "75%",
-                                      height: "75%",
-                                      objectFit: "contain",
-                                      filter: isVisible
-                                        ? "none"
-                                        : "grayscale(100%) opacity(0.6)",
-                                    }}
-                                  />
-                                ) : (
-                                  <Box
-                                    sx={{
-                                      width: "60%",
-                                      height: "60%",
-                                      borderRadius: "50%",
-                                      bgcolor: "divider",
-                                    }}
-                                  />
-                                )}
-                                <Box
-                                  sx={{
-                                    position: "absolute",
-                                    bottom: -4,
-                                    right: -4,
-                                    bgcolor: isVisible
-                                      ? "primary.main"
-                                      : "grey.800",
-                                    color: "white",
-                                    fontSize: "0.6rem",
-                                    px: 0.6,
-                                    borderRadius: 1,
-                                    fontWeight: 800,
-                                    zIndex: 1,
-                                  }}
-                                >
-                                  {entity.count}
-                                </Box>
-                              </Box>
-                            </Tooltip>
-                          );
-                        },
-                      )}
-                    </Box>
+                    <EntityTiles
+                      entities={data.entities}
+                      visibleEntities={visibleEntities}
+                      onToggle={(entityId) => toggleEntity(entityId, category)}
+                    />
                   </MapFilterDrawerItem>
                 );
               })}
-            </List>
+            </List>}
           </Box>
 
           <Divider />
@@ -642,3 +562,103 @@ export const MapFilterDrawer = ({
     </>
   );
 };
+
+interface EntityTilesProps {
+  entities: Record<string, FilterEntity>;
+  visibleEntities: string[];
+  onToggle: (entityId: string) => void;
+}
+
+/** Os ocupantes como ícones clicáveis, com a contagem no canto: o miolo de cada categoria ou grupo. */
+export function EntityTiles({ entities, visibleEntities, onToggle }: EntityTilesProps) {
+  return (
+    <Box
+      sx={{
+        p: 1,
+        pl: 2,
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 1,
+      }}
+    >
+      {Object.entries(entities).map(
+        ([entityId, entity]) => {
+          const isVisible = visibleEntities.includes(entityId);
+          return (
+            <Tooltip
+              key={entityId}
+              title={`${entity.name} (${entity.count})`}
+              arrow
+            >
+              <Box
+                onClick={() => onToggle(entityId)}
+                sx={{
+                  width: 42,
+                  height: 42,
+                  borderRadius: 1,
+                  border: 1,
+                  borderColor: isVisible
+                    ? "primary.main"
+                    : "divider",
+                  bgcolor: isVisible
+                    ? "rgba(255, 68, 0, 0.15)"
+                    : "rgba(255,255,255,0.03)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  cursor: "pointer",
+                  position: "relative",
+                  transition: "all 0.2s",
+                  "&:hover": {
+                    transform: "translateY(-2px)",
+                  },
+                }}
+              >
+                {entity.iconMediaId ? (
+                  <img
+                    src={mediaUrl(entity.iconMediaId)}
+                    style={{
+                      width: "75%",
+                      height: "75%",
+                      objectFit: "contain",
+                      filter: isVisible
+                        ? "none"
+                        : "grayscale(100%) opacity(0.6)",
+                    }}
+                  />
+                ) : (
+                  <Box
+                    sx={{
+                      width: "60%",
+                      height: "60%",
+                      borderRadius: "50%",
+                      bgcolor: "divider",
+                    }}
+                  />
+                )}
+                <Box
+                  sx={{
+                    position: "absolute",
+                    bottom: -4,
+                    right: -4,
+                    bgcolor: isVisible
+                      ? "primary.main"
+                      : "grey.800",
+                    color: "white",
+                    fontSize: "0.6rem",
+                    px: 0.6,
+                    borderRadius: 1,
+                    fontWeight: 800,
+                    zIndex: 1,
+                  }}
+                >
+                  {entity.count}
+                </Box>
+              </Box>
+            </Tooltip>
+          );
+        },
+      )}
+    </Box>
+  );
+}

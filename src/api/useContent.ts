@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type ListQuery, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
+import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type LayoutNode, type ListQuery, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
 import { useEventFilter } from "../context/EventFilterContext";
 import { and, inActiveEvents, listingSort, listingWhere, rule, type FilterValues, type QueryGroup } from "./query";
 
@@ -153,11 +153,11 @@ export function useQueryFields(gameId: string | undefined, resource: ContentReso
  * Marcadores de um mapa, com o filtro global de eventos ativos na raiz (ponto de spawn sempre tem eventos). Ao mudar
  * filtro no mesmo mapa, mantém os anteriores até chegar a resposta.
  */
-export function useMapMarkers(gameId: string | undefined, mapId: string | undefined, where: QueryGroup) {
+export function useMapMarkers(gameId: string | undefined, mapId: string | undefined, where: QueryGroup, attributes: string[] = []) {
   const { activeEventIds } = useEventFilter();
   return useQuery({
-    queryKey: ["map-markers", gameId, mapId, where, activeEventIds],
-    queryFn: ({ signal }) => contentApi.markers(gameId!, mapId!, and(inActiveEvents(activeEventIds), where), signal),
+    queryKey: ["map-markers", gameId, mapId, where, activeEventIds, attributes],
+    queryFn: ({ signal }) => contentApi.markers(gameId!, mapId!, and(inActiveEvents(activeEventIds), where), signal, attributes),
     enabled: Boolean(gameId && mapId),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === mapId ? previous : undefined),
   });
@@ -168,10 +168,10 @@ export function useMapMarkers(gameId: string | undefined, mapId: string | undefi
  * propósito: quem avalia as regras é dono do próprio estado de clima, e ser filtrado às escondidas
  * pelo seletor do cabeçalho esconderia regra sem explicação.
  */
-export function useSpawnRules(gameId: string | undefined, mapId: string | undefined) {
+export function useSpawnRules(gameId: string | undefined, mapId: string | undefined, attributes: string[] = []) {
   return useQuery({
-    queryKey: ["spawn-rules", gameId, mapId],
-    queryFn: ({ signal }) => contentApi.spawnRules(gameId!, mapId!, and(), signal),
+    queryKey: ["spawn-rules", gameId, mapId, attributes],
+    queryFn: ({ signal }) => contentApi.spawnRules(gameId!, mapId!, and(), signal, attributes),
     enabled: Boolean(gameId && mapId),
     staleTime: RARELY_CHANGES,
   });
@@ -248,6 +248,32 @@ export function useRarities(gameId: string | undefined) {
     enabled: Boolean(gameId),
     staleTime: RARELY_CHANGES,
   });
+}
+
+/** Layouts do filtro do mapa do jogo; quem escolhe o do mapa é resolveLayout. */
+export function useMapLayouts(gameId: string | undefined) {
+  return useQuery({
+    queryKey: ["game", gameId, "map-layouts"],
+    queryFn: ({ signal }) => gameApi.mapLayouts(gameId!, signal),
+    enabled: Boolean(gameId),
+    staleTime: RARELY_CHANGES,
+  });
+}
+
+/** Gravar e apagar o layout de um escopo (`default` ou o mapa); relê os layouts do jogo. */
+export function useMapLayoutWrites(gameId: string) {
+  const client = useQueryClient();
+  const refresh = () => client.invalidateQueries({ queryKey: ["game", gameId, "map-layouts"] });
+  return {
+    save: useMutation({
+      mutationFn: ({ scope, nodes }: { scope: string; nodes: LayoutNode[] }) => gameApi.putMapLayout(gameId, scope, nodes),
+      onSuccess: refresh,
+    }),
+    remove: useMutation({
+      mutationFn: (scope: string) => gameApi.deleteMapLayout(gameId, scope),
+      onSuccess: refresh,
+    }),
+  };
 }
 
 export function useAttributeDefinitions(gameId: string | undefined) {

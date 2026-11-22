@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LocationDocument, MarkerOccupant, SpawnRule } from "../../api/content";
 import { areasContain, parseWKTAreas } from "../../utils/wkt";
-import { clusterOffsets, groupByPrimaryCategory, interiorPoint, occupantsByZone, ruleZones, zoneMarkers } from "./zoneOccupants";
+import { clusterOffsets, groupByPrimaryCategory, interiorPoint, occupantsByZone, primaryCategory, ruleZones, zoneMarkers } from "./zoneOccupants";
 
 function location(extId: string, area: string, categories: string[] = []): LocationDocument {
   return { extId, name: extId, area, categories } as unknown as LocationDocument;
@@ -88,7 +88,7 @@ describe("zoneOccupants", () => {
     const markers = zoneMarkers(
       [rule("r", [occupant("carpa", ["peixe"]), occupant("tilapia", ["peixe"])], { category: "lago" })],
       locations,
-      primary,
+      (occupant) => primaryCategory(occupant, primary),
     );
     expect(markers.map((m) => m.location.extId)).toEqual(["lago_a", "lago_b"]);
     expect(markers[0].groups).toHaveLength(1);

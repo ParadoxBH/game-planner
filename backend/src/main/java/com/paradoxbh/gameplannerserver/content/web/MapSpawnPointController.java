@@ -1,5 +1,7 @@
 package com.paradoxbh.gameplannerserver.content.web;
 
+import java.util.List;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,9 +33,12 @@ public class MapSpawnPointController {
                            @PathVariable String mapId,
                            @RequestBody(required = false) QueryJson query,
                            @RequestParam(defaultValue = "5000") int limit,
-                           @RequestParam(defaultValue = "false") boolean conditions) {
-        // Página e ordenação não se aplicam aqui: o limite é o de pontos desenhados.
-        return world.markers(gameId, mapId, new ContentQuery(query, 0, 1, "extId", false), limit, conditions);
+                           @RequestParam(defaultValue = "false") boolean conditions,
+                           @RequestParam(required = false) List<String> attributes) {
+        // Página e ordenação não se aplicam aqui: o limite é o de pontos desenhados. attributes: chaves de
+        // atributo que os ocupantes devem trazer (as que o layout do filtro do mapa usa).
+        return world.markers(gameId, mapId, new ContentQuery(query, 0, 1, "extId", false), limit, conditions,
+                attributes);
     }
 
     /**
@@ -44,8 +49,9 @@ public class MapSpawnPointController {
     public Markers rules(@PathVariable String gameId,
                          @PathVariable String mapId,
                          @RequestBody(required = false) QueryJson query,
-                         @RequestParam(defaultValue = "5000") int limit) {
-        return world.rules(gameId, mapId, new ContentQuery(query, 0, 1, "extId", false), limit);
+                         @RequestParam(defaultValue = "5000") int limit,
+                         @RequestParam(required = false) List<String> attributes) {
+        return world.rules(gameId, mapId, new ContentQuery(query, 0, 1, "extId", false), limit, attributes);
     }
 
     @GetMapping("/query/fields")

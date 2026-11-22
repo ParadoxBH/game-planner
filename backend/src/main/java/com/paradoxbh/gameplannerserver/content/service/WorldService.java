@@ -33,18 +33,19 @@ public class WorldService {
         return new QuerySchema(spawnPoints.querySchema().fields(), List.of());
     }
 
-    public Markers markers(String gameId, String mapId, ContentQuery query, int limit, boolean withConditions) {
+    public Markers markers(String gameId, String mapId, ContentQuery query, int limit, boolean withConditions,
+                           List<String> attributeKeys) {
         access.requireReadable(gameId);
-        return spawnPoints.markers(gameId, checked(mapId, limit), query, limit, withConditions);
+        return spawnPoints.markers(gameId, checked(mapId, limit), query, limit, withConditions, attributeKeys);
     }
 
     /**
      * As regras do mapa: os mesmos pontos, mas sem exigir posição e já com as condições. É o que o
      * mundo procedural tem, e o que o avaliador do cliente consome.
      */
-    public Markers rules(String gameId, String mapId, ContentQuery query, int limit) {
+    public Markers rules(String gameId, String mapId, ContentQuery query, int limit, List<String> attributeKeys) {
         access.requireReadable(gameId);
-        return spawnPoints.rules(gameId, checked(mapId, limit), query, limit);
+        return spawnPoints.rules(gameId, checked(mapId, limit), query, limit, attributeKeys);
     }
 
     private static String checked(String mapId, int limit) {

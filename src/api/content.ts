@@ -1,5 +1,8 @@
 import { apiRequest } from "./http";
 import { and, type ListingSchema, type QueryGroup, type QuerySchema } from "./query";
+import type { LayoutNode, MapFilterLayout } from "../domain/mapLayout/layout";
+
+export type { LayoutNode, MapFilterLayout } from "../domain/mapLayout/layout";
 
 /** Página máxima aceita pela API. */
 export const MAX_PAGE_SIZE = 200;
@@ -337,6 +340,12 @@ export interface MarkerOccupant {
   respawnDelayMinutes: number | null;
   /** Nível em que o ocupante está ali. */
   level: number | null;
+  /** Nível, raridade e eventos do item ou entidade. */
+  contentLevel?: number | null;
+  rarityCode?: string | null;
+  events?: string[];
+  /** Só as chaves pedidas em `attributes` (as que o layout do filtro do mapa usa). */
+  attributes?: Record<string, string | number | boolean | null>;
 }
 
 /** Ponto de spawn compacto para desenhar no mapa. */
@@ -763,6 +772,13 @@ export interface ListQuery {
   references?: boolean;
 }
 
+/** limit dos marcadores e as chaves de atributo que os ocupantes devem trazer. */
+function markerParams(attributes: string[]): string {
+  const params = new URLSearchParams({ limit: "10000" });
+  attributes.forEach((key) => params.append("attributes", key));
+  return params.toString();
+}
+
 function gamePath(gameId: string): string {
   return `/games/${encodeURIComponent(gameId)}`;
 }
@@ -853,8 +869,8 @@ export const contentApi = {
   },
 
   /** Pontos de spawn de um mapa, compactos para desenhar; o filtro usa os campos de /spawn-points. */
-  markers(gameId: string, mapId: string, where: QueryGroup, signal?: AbortSignal) {
-    return apiRequest<MapMarkers>(`${gamePath(gameId)}/maps/${encodeURIComponent(mapId)}/spawn-points/query?limit=10000`, {
+  markers(gameId: string, mapId: string, where: QueryGroup, signal?: AbortSignal, attributes: string[] = []) {
+    return apiRequest<MapMarkers>(`${gamePath(gameId)}/maps/${encodeURIComponent(mapId)}/spawn-points/query?${markerParams(attributes)}`, {
       method: "POST",
       body: where,
       signal,
@@ -865,8 +881,8 @@ export const contentApi = {
    * As regras de um mapa: os mesmos pontos e filtros, mas sem exigir posição e já com as condições.
    * Uma requisição só — quem filtra depois é o avaliador, em memória.
    */
-  spawnRules(gameId: string, mapId: string, where: QueryGroup, signal?: AbortSignal) {
-    return apiRequest<SpawnRules>(`${gamePath(gameId)}/maps/${encodeURIComponent(mapId)}/spawn-points/rules?limit=10000`, {
+  spawnRules(gameId: string, mapId: string, where: QueryGroup, signal?: AbortSignal, attributes: string[] = []) {
+    return apiRequest<SpawnRules>(`${gamePath(gameId)}/maps/${encodeURIComponent(mapId)}/spawn-points/rules?${markerParams(attributes)}`, {
       method: "POST",
       body: where,
       signal,
@@ -941,6 +957,22 @@ export const gameApi = {
 
   deleteRarity(gameId: string, code: string) {
     return apiRequest<void>(`${gamePath(gameId)}/rarities/${encodeURIComponent(code)}`, { method: "DELETE" });
+  },
+
+  /** Layouts do filtro do mapa: o do jogo (`default`) e os de mapas específicos. */
+  mapLayouts(gameId: string, signal?: AbortSignal) {
+    return apiRequest<MapFilterLayout[]>(`${gamePath(gameId)}/map-layouts`, { signal });
+  },
+
+  putMapLayout(gameId: string, scope: string, nodes: LayoutNode[]) {
+    return apiRequest<MapFilterLayout>(`${gamePath(gameId)}/map-layouts/${encodeURIComponent(scope)}`, {
+      method: "PUT",
+      body: { nodes },
+    });
+  },
+
+  deleteMapLayout(gameId: string, scope: string) {
+    return apiRequest<void>(`${gamePath(gameId)}/map-layouts/${encodeURIComponent(scope)}`, { method: "DELETE" });
   },
 
   attributes(gameId: string, signal?: AbortSignal) {

@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Button,
   CircularProgress,
-  Divider,
   Grid,
   MenuItem,
   Paper,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -21,6 +22,8 @@ import { AdminGate } from "../common/AdminGate";
 import { describeError } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
 import { StyledContainer } from "../common/StyledContainer";
+import { GameLayoutTab } from "./GameLayoutTab";
+import { SettingsTabFrame } from "./SettingsTabFrame";
 
 const STATUS: { value: GameStatus; label: string; hint: string }[] = [
   { value: "published", label: "Publicado", hint: "Aparece e abre normalmente." },
@@ -146,7 +149,26 @@ function GameSettingsForm({ game }: { game: GameInfo }) {
   const hint = <T extends { value: string; hint: string }>(options: readonly T[], value: string) =>
     options.find((option) => option.value === value)?.hint;
 
+  const footer = (
+    <>
+      {error && <Alert severity="error">{error}</Alert>}
+      {saved && <Alert severity="success">Informações do jogo salvas.</Alert>}
+      <Stack direction="row" justifyContent="flex-end">
+        <Button
+          variant="contained"
+          startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <Save />}
+          onClick={submit}
+          disabled={!valid || saving}
+          sx={{ textTransform: "none" }}
+        >
+          Salvar
+        </Button>
+      </Stack>
+    </>
+  );
+
   return (
+    <SettingsTabFrame footer={footer}>
     <Stack spacing={2}>
       <Section title="Informações">
         <Grid container spacing={2}>
@@ -312,30 +334,44 @@ function GameSettingsForm({ game }: { game: GameInfo }) {
           </Grid>
         </Grid>
       </Section>
-
-      <Divider />
-      {error && <Alert severity="error">{error}</Alert>}
-      {saved && <Alert severity="success">Informações do jogo salvas.</Alert>}
-      <Stack direction="row" justifyContent="flex-end">
-        <Button
-          variant="contained"
-          startIcon={saving ? <CircularProgress size={16} color="inherit" /> : <Save />}
-          onClick={submit}
-          disabled={!valid || saving}
-          sx={{ textTransform: "none" }}
-        >
-          Salvar
-        </Button>
-      </Stack>
     </Stack>
+    </SettingsTabFrame>
   );
 }
 
+type SettingsTab = "game" | "layout";
+
 function GameSettingsPanel({ gameId }: { gameId: string }) {
   const game = useGame(gameId);
+  // A aba fica na URL: o "Editar padrão" do diálogo do mapa abre direto em ?tab=layout.
+  const [params, setParams] = useSearchParams();
+  const tab: SettingsTab = params.get("tab") === "layout" ? "layout" : "game";
+  const setTab = (value: SettingsTab) =>
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value === "game") next.delete("tab");
+      else next.set("tab", value);
+      return next;
+    }, { replace: true });
+
   return (
-    <StyledContainer title="Jogo" label="Informações, imagens, acesso e reset do jogo.">
-      {game.isPending ? (
+    <StyledContainer
+      title="Jogo"
+      label="Informações, imagens, acesso, reset e o layout do filtro dos mapas."
+      // Quem rola é só o meio de cada aba (SettingsTabFrame): as abas e o Salvar ficam sempre à vista.
+      sx={{ container: { overflowY: "hidden", minHeight: 0 } }}
+    >
+      <Tabs
+        value={tab}
+        onChange={(_, value: SettingsTab) => setTab(value)}
+        sx={{ flexShrink: 0, borderBottom: 1, borderColor: "divider" }}
+      >
+        <Tab value="game" label="Jogo" />
+        <Tab value="layout" label="Layout do mapa" />
+      </Tabs>
+      {tab === "layout" ? (
+        <GameLayoutTab gameId={gameId} />
+      ) : game.isPending ? (
         <Stack alignItems="center" sx={{ py: 10 }}>
           <CircularProgress color="primary" />
         </Stack>

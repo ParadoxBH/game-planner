@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Button,
@@ -10,6 +11,8 @@ import {
   Grid,
   MenuItem,
   Stack,
+  Tab,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -21,6 +24,10 @@ import { CodesField, type CodeOption } from "../common/CodesField";
 import { numberOf, slugOf, useContentSave } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
 import { StyledDialog } from "../common/StyledDialog";
+import { TabLabel } from "../common/formLayout";
+import { flattenNodes } from "../../domain/mapLayout/layout";
+import { MapLayoutPanel } from "./MapLayoutPanel";
+import { useMapLayoutDraft, type MapLayoutDraft, type PreviewOccupant } from "./useMapLayoutDraft";
 import { DeleteMapDialog } from "./DeleteMapDialog";
 import { MAP_TYPE_LABELS } from "./mapGeometry";
 
@@ -158,6 +165,8 @@ function Section({ title }: { title: string }) {
   );
 }
 
+type MapTab = "data" | "image" | "display" | "layout";
+
 interface MapFormDialogProps {
   gameId: string;
   /** O mapa a editar; null, criando. Montado só enquanto aberto, então o formulário nasce dele. */
@@ -165,6 +174,13 @@ interface MapFormDialogProps {
   onClose: () => void;
   /** Depois de apagar o mapa pela edição. Padrão: onClose. */
   onDeleted?: () => void;
+  /** Ocupantes do mapa aberto, para a pré-visualização da aba de layout do filtro. */
+  layoutOccupants?: PreviewOccupant[];
+}
+
+/** O rascunho do layout só existe para mapa já criado: o escopo do mapa é o ext id dele. */
+function LayoutDraftHost({ gameId, mapId, children }: { gameId: string; mapId: string; children: (draft: MapLayoutDraft) => React.ReactNode }) {
+  return <>{children(useMapLayoutDraft(gameId, mapId))}</>;
 }
 
 /**
@@ -172,7 +188,25 @@ interface MapFormDialogProps {
  * salvar: a miniatura (uso "thumbnail", 1920 px no máximo) e, em mapa de imagem única, o fundo (uso "map",
  * enviado com a variante large, de até 8192 px). Um endereço em imageUrl tem precedência sobre o fundo enviado.
  */
-export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: MapFormDialogProps) {
+export function MapFormDialog(props: MapFormDialogProps) {
+  if (!props.map) return <MapFormContent {...props} draft={null} />;
+  return (
+    <LayoutDraftHost gameId={props.gameId} mapId={props.map.extId}>
+      {(draft) => <MapFormContent {...props} draft={draft} />}
+    </LayoutDraftHost>
+  );
+}
+
+function MapFormContent({
+  gameId,
+  map,
+  onClose,
+  onDeleted = onClose,
+  layoutOccupants = [],
+  draft,
+}: MapFormDialogProps & { draft: MapLayoutDraft | null }) {
+  const [tab, setTab] = useState<MapTab>("data");
+  const navigate = useNavigate();
   const [form, setForm] = useState<MapForm>(() => formOf(map));
   const [extIdTouched, setExtIdTouched] = useState(false);
   const [thumbnail, setThumbnail] = useState<File | null>(null);
@@ -285,19 +319,49 @@ export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: Map
         { file: type === "single" ? background : null, usage: "map", large: true },
       ],
     );
+    // O layout do filtro tem escrita própria: só vai se foi mexido, e um erro nele deixa o diálogo aberto na aba.
+    if (saved && draft?.dirty && !(await draft.save())) {
+      setTab("layout");
+      return;
+    }
     if (saved) onClose();
   };
+
+  const dataInvalid = form.name.trim() === "" || form.extId.trim() === "";
+  const imageInvalid = Boolean(bounds.error || zoomError || tilesError || gridError || layersError);
+  const tabs = (
+    <Tabs value={tab} onChange={(_, value: MapTab) => setTab(value)} variant="scrollable" allowScrollButtonsMobile>
+      <Tab value="data" label={<TabLabel label="Dados" invalid={dataInvalid} />} />
+      <Tab value="image" label={<TabLabel label="Imagem e geometria" invalid={imageInvalid} />} />
+      <Tab value="display" label={<TabLabel label="Exibição" invalid={form.availableViews.length === 0} />} />
+      {draft && (
+        <Tab
+          value="layout"
+          label={
+            <TabLabel
+              label="Layout do filtro"
+              count={draft.editing ? flattenNodes(draft.nodes).length : undefined}
+              invalid={Boolean(draft.error)}
+            />
+          }
+        />
+      )}
+    </Tabs>
+  );
+  const busy = saving || Boolean(draft?.saving);
 
   const toggleView = (view: string, on: boolean) =>
     set("availableViews", on ? VIEWS.map((option) => option.value).filter((value) => value === view || form.availableViews.includes(value)) : form.availableViews.filter((value) => value !== view));
 
   return (
     <StyledDialog
+      subHeader={tabs}
       open
       modal
-      onClose={saving ? () => undefined : onClose}
+      onClose={busy ? () => undefined : onClose}
       title={creating ? "Novo mapa" : `Editar ${form.name || form.extId}`}
-      maxWidth="md"
+      maxWidth={tab === "layout" ? "lg" : "md"}
+      fullWidth
       actions={
         <>
           {map && (
@@ -305,20 +369,20 @@ export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: Map
               color="error"
               startIcon={<Delete />}
               onClick={() => setDeleting(true)}
-              disabled={saving}
+              disabled={busy}
               sx={{ textTransform: "none", mr: "auto" }}
             >
               Apagar mapa
             </Button>
           )}
-          <Button onClick={onClose} disabled={saving} sx={{ textTransform: "none" }}>
+          <Button onClick={onClose} disabled={busy} sx={{ textTransform: "none" }}>
             Cancelar
           </Button>
           <Button
             variant="contained"
             onClick={submit}
-            disabled={!valid || saving}
-            startIcon={saving ? <CircularProgress size={16} color="inherit" /> : undefined}
+            disabled={!valid || busy}
+            startIcon={busy ? <CircularProgress size={16} color="inherit" /> : undefined}
             sx={{ textTransform: "none" }}
           >
             {creating ? "Criar" : "Salvar"}
@@ -327,6 +391,8 @@ export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: Map
       }
     >
       <Stack spacing={2}>
+        {tab === "data" && (
+          <>
         <IconUploadField
           currentMediaId={map ? currentMedia(map.media, "thumbnail") ?? currentMedia(map.media, "icon") : null}
           kind="map"
@@ -372,7 +438,11 @@ export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: Map
             />
           </Grid>
         </Grid>
+          </>
+        )}
 
+        {tab === "image" && (
+          <>
         <Section title="Imagem" />
         <TextField
           select
@@ -523,6 +593,11 @@ export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: Map
           </>
         )}
 
+          </>
+        )}
+
+        {tab === "display" && (
+          <>
         <Section title="Exibição" />
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2} alignItems={{ sm: "center" }}>
           <FormGroup row>
@@ -610,6 +685,18 @@ export function MapFormDialog({ gameId, map, onClose, onDeleted = onClose }: Map
           loading={events.isPending}
           helperText="Eventos a que o mapa pertence."
         />
+          </>
+        )}
+
+        {tab === "layout" && draft && map && (
+          <MapLayoutPanel
+            gameId={gameId}
+            draft={draft}
+            occupants={layoutOccupants}
+            previewName={map.name}
+            onEditDefault={() => navigate(`/game/${gameId}/settings?tab=layout`)}
+          />
+        )}
 
         {error && <Alert severity="error">{error}</Alert>}
       </Stack>

@@ -67,7 +67,8 @@ import {
   type ShortcutDocument,
 } from "../../api/content";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
-import { useContentDocument, useContentList, useGame, useListing, useMapMarkers, useSpawnRules } from "../../api/useContent";
+import { useContentDocument, useContentList, useGame, useListing, useMapLayouts, useMapMarkers, useSpawnRules } from "../../api/useContent";
+import { flattenNodes, layoutAttributeKeys, placeOccupant, resolveLayout } from "../../domain/mapLayout/layout";
 import { and, rule } from "../../api/query";
 import { useEventFilter } from "../../context/EventFilterContext";
 import { useStoredState } from "../../hooks/useCollectedMembers";
@@ -89,6 +90,7 @@ import {
   SHORTCUT_TYPE,
   SPAWN_TYPE,
   typeLabel,
+  type FilterEntity,
   type FilterStats,
 } from "./MapFilterDrawer";
 import { ContentIcon } from "../common/ContentIcon";
@@ -104,7 +106,9 @@ import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./S
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
 import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
-import { clusterOffsets, zoneMarkers } from "./zoneOccupants";
+import { clusterOffsets, primaryCategory, zoneMarkers } from "./zoneOccupants";
+import { MapLayoutTree, type LayoutFilter } from "./MapLayoutTree";
+import type { PreviewOccupant } from "./useMapLayoutDraft";
 
 export interface NavigationItem {
   type: "entity" | "item";
@@ -469,7 +473,11 @@ export const MapView = () => {
       ),
     [filterItemId, filterEntityId],
   );
-  const markers = useMapMarkers(gameId, selectedMapId, markerFilter);
+  // Layout do filtro montado pelo admin (o do mapa, senão o do jogo); sem layout, o filtro é automático.
+  const mapLayouts = useMapLayouts(gameId);
+  const layout = useMemo(() => resolveLayout(mapLayouts.data, selectedMapId), [mapLayouts.data, selectedMapId]);
+  const layoutKeys = useMemo(() => layoutAttributeKeys(layout?.nodes), [layout]);
+  const markers = useMapMarkers(gameId, selectedMapId, markerFilter, layoutKeys);
   const locations = useListing<LocationDocument>(
     gameId,
     "locations",
@@ -487,7 +495,7 @@ export const MapView = () => {
   const categories = useContentList<CategoryDocument>(gameId, "categories", { size: MAX_PAGE_SIZE, sort: "name" });
   const filterItem = useContentDocument<ItemDocument>(gameId, "items", filterItemId);
   // Regras sem posição (peixe que nasce num lago, em todo rio): viram marcadores dentro das zonas.
-  const spawnRules = useSpawnRules(gameId, selectedMapId);
+  const spawnRules = useSpawnRules(gameId, selectedMapId, layoutKeys);
   const filterEntity = useContentDocument<EntityDocument>(gameId, "entities", filterEntityId);
 
   const markerList = markers.data?.content ?? EMPTY_MARKERS;
@@ -510,6 +518,51 @@ export const MapView = () => {
     () => computeFilterStats([...markerList, ...(zoneRules as unknown as MapMarker[])], locationList, shortcutList.length),
     [markerList, zoneRules, locationList, shortcutList.length],
   );
+  // Um ocupante por ext id, para a pré-visualização do editor de layout.
+  const previewOccupants = useMemo(() => {
+    const unique = new Map<string, PreviewOccupant>();
+    [...markerList, ...(zoneRules as unknown as MapMarker[])].forEach((marker) =>
+      marker.occupants.forEach((occupant) => {
+        if (!unique.has(occupant.extId)) unique.set(occupant.extId, occupant);
+      }),
+    );
+    return [...unique.values()];
+  }, [markerList, zoneRules]);
+  // Onde cada ocupante cai no layout (por ext id, o mesmo do filtro de ocupantes) e o que fica escondido de
+  // partida: nó com defaultVisible false esconde ele e os descendentes.
+  const layoutFilter = useMemo(() => {
+    if (!layout) return null;
+    const nodeOf = new Map<string, string | null>();
+    const entitiesByNode = new Map<string, Record<string, FilterEntity>>();
+    const others: Record<string, FilterEntity> = {};
+    [...markerList, ...(zoneRules as unknown as MapMarker[])].forEach((marker) =>
+      marker.occupants.forEach((occupant) => {
+        if (!nodeOf.has(occupant.extId)) nodeOf.set(occupant.extId, placeOccupant(layout.nodes, occupant));
+        const nodeId = nodeOf.get(occupant.extId) ?? null;
+        const bucket = nodeId === null ? others : (entitiesByNode.get(nodeId) ?? {});
+        if (nodeId !== null) entitiesByNode.set(nodeId, bucket);
+        const entity = (bucket[occupant.extId] ??= { count: 0, name: occupant.name ?? occupant.extId, iconMediaId: occupant.iconMediaId });
+        entity.count++;
+      }),
+    );
+    const hiddenNodes = new Set<string>();
+    const hide = (nodes: typeof layout.nodes, hidden: boolean) =>
+      nodes.forEach((node) => {
+        const off = hidden || node.defaultVisible === false;
+        if (off) hiddenNodes.add(node.id);
+        hide(node.children, off);
+      });
+    hide(layout.nodes, false);
+    const nodeById = new Map(flattenNodes(layout.nodes).map((node) => [node.id, node]));
+    const filter: LayoutFilter = { nodes: layout.nodes, entitiesByNode, others };
+    return {
+      filter,
+      nodeOf,
+      nodeById,
+      /** O ocupante começa ligado? */
+      startsVisible: (extId: string) => !hiddenNodes.has(nodeOf.get(extId) ?? ""),
+    };
+  }, [layout, markerList, zoneRules]);
   // Zonas do mapa (locais com polígono), da menor para a maior: a primeira que contém o cursor é a
   // mais específica.
   const zones = useMemo(
@@ -561,7 +614,7 @@ export const MapView = () => {
 
   // Filtros de partida, uma vez por mapa: os padrões do mapa ou tudo que há nele.
   useEffect(() => {
-    if (!selectedMap || !markers.data || !locations.data || urlFiltered || filtersFor === selectedMap.extId) return;
+    if (!selectedMap || !markers.data || !locations.data || !mapLayouts.isFetched || urlFiltered || filtersFor === selectedMap.extId) return;
     const defaults = selectedMap.defaultFilters;
     const hasEntityDefaults = defaults.entities.length > 0 || defaults.categories.length > 0;
     const entities = new Set(defaults.entities);
@@ -576,10 +629,15 @@ export const MapView = () => {
     setVisibleTypes(types);
     setVisibleLocationCategories(allLocationCategoryKeys(stats, types));
     setVisibleCategories(defaults.categories.length > 0 ? defaults.categories : stats.categories.map(([category]) => category));
-    setVisibleEntities([...entities]);
+    // Com layout, quem diz o que começa ligado são os nós (defaultVisible), não as categorias do mapa.
+    setVisibleEntities(
+      layoutFilter
+        ? stats.categories.flatMap(([, data]) => Object.keys(data.entities)).filter((id) => layoutFilter.startsVisible(id))
+        : [...entities],
+    );
     setFiltersFor(selectedMap.extId);
     knownFilters.current = null;
-  }, [selectedMap, markers.data, locations.data, urlFiltered, filtersFor, stats]);
+  }, [selectedMap, markers.data, locations.data, mapLayouts.isFetched, urlFiltered, filtersFor, stats, layoutFilter]);
 
   // O que surge depois dos filtros de partida (entidade, categoria ou tipo de local de um cadastro
   // novo) já entra visível; senão o que acabou de ser salvo fica escondido pelo filtro.
@@ -602,8 +660,9 @@ export const MapView = () => {
     if (types.length) setVisibleTypes((visible) => [...visible, ...types]);
     if (newLocationCategories.length) setVisibleLocationCategories((visible) => [...visible, ...newLocationCategories]);
     if (newCategories.length) setVisibleCategories((visible) => [...visible, ...newCategories]);
-    if (entities.length) setVisibleEntities((visible) => [...visible, ...entities]);
-  }, [selectedMap, filtersFor, stats]);
+    const shown = layoutFilter ? entities.filter((id) => layoutFilter.startsVisible(id)) : entities;
+    if (shown.length) setVisibleEntities((visible) => [...visible, ...shown]);
+  }, [selectedMap, filtersFor, stats, layoutFilter]);
 
   const pushNavigation = useCallback((item: NavigationItem) => setNavigationStack((stack) => [...stack, item]), []);
 
@@ -658,7 +717,7 @@ export const MapView = () => {
         if (!urlFiltered) {
           if (!visibleTypes.includes(SPAWN_TYPE)) return null;
           const anyVisible = marker.occupants.some(
-            (occupant) => visibleEntities.includes(occupant.extId) && visibleCategories.includes(occupantCategory(occupant)),
+            (occupant) => visibleEntities.includes(occupant.extId) && (layoutFilter !== null || visibleCategories.includes(occupantCategory(occupant))),
           );
           if (marker.occupants.length > 0 && !anyVisible) return null;
         }
@@ -728,6 +787,7 @@ export const MapView = () => {
       visibleTypes,
       visibleEntities,
       visibleCategories,
+      layoutFilter,
       toLatLng,
       activeTool,
       gameId,
@@ -835,7 +895,17 @@ export const MapView = () => {
     if (active) return active;
     return mapWeathers.includes("sunny") ? "sunny" : null;
   }, [selectedMap, activeEventIds]);
-  const occupiedZones = useMemo(() => zoneMarkers(zoneRules, locationList, primaryCategories), [zoneRules, locationList, primaryCategories]);
+  const occupiedZones = useMemo(
+    () =>
+      zoneMarkers(
+        zoneRules,
+        locationList,
+        layoutFilter
+          ? (occupant) => layoutFilter.nodeOf.get(occupant.extId) ?? null
+          : (occupant) => primaryCategory(occupant, primaryCategories),
+      ),
+    [zoneRules, locationList, primaryCategories, layoutFilter],
+  );
 
   const zoneElements = useMemo(
     () =>
@@ -845,7 +915,7 @@ export const MapView = () => {
           if (urlFiltered) return true;
           if (!visibleTypes.includes(SPAWN_TYPE)) return false;
           return group.occupants.some(
-            ({ occupant }) => visibleEntities.includes(occupant.extId) && visibleCategories.includes(occupantCategory(occupant)),
+            ({ occupant }) => visibleEntities.includes(occupant.extId) && (layoutFilter !== null || visibleCategories.includes(occupantCategory(occupant))),
           );
         });
         if (groups.length === 0) return [];
@@ -869,7 +939,9 @@ export const MapView = () => {
         }
         groups.forEach((group, index) => {
           const first = group.occupants[0].occupant;
-          const iconId = (group.category ? categoryIcons.get(group.category) : null) ?? first.iconMediaId;
+          const groupNode = group.category && layoutFilter ? layoutFilter.nodeById.get(group.category) : undefined;
+          const iconId =
+            (group.category ? (layoutFilter ? groupNode?.iconMediaId : categoryIcons.get(group.category)) : null) ?? first.iconMediaId;
           const style: MarkerStyle = { background: "background: white;", inner: "white", border: 0, image: "" };
           let html = markerIconHtml(iconId ? mediaUrl(iconId) : null, style, ZONE_MARKER_SIZE, "custom-entity-icon");
           if (!iconId) {
@@ -892,7 +964,7 @@ export const MapView = () => {
                 <ZoneOccupantPopup
                   zoneName={zoneName}
                   group={group}
-                  categoryName={group.category ? categoryNames.get(group.category) ?? null : null}
+                  categoryName={group.category ? (layoutFilter ? groupNode?.label : categoryNames.get(group.category)) ?? null : null}
                   weather={zoneWeather}
                   references={zoneReferences}
                   onExpand={(type, id) => pushNavigation({ type, id })}
@@ -917,6 +989,7 @@ export const MapView = () => {
       zoneWeather,
       zoneReferences,
       pushNavigation,
+      layoutFilter,
     ],
   );
 
@@ -1294,6 +1367,11 @@ export const MapView = () => {
               setVisibleEntities={setVisibleEntities}
               hideCollected={hideCollected}
               setHideCollected={setHideCollected}
+              layoutTree={
+                layoutFilter && !urlFiltered ? (
+                  <MapLayoutTree layout={layoutFilter.filter} visibleEntities={visibleEntities} setVisibleEntities={setVisibleEntities} />
+                ) : undefined
+              }
             />
           </>
         ) : (
@@ -1511,6 +1589,7 @@ export const MapView = () => {
         <MapFormDialog
           gameId={gameId}
           map={selectedMap}
+          layoutOccupants={previewOccupants}
           onClose={() => setIsEditingMap(false)}
           onDeleted={() => navigate(`/game/${gameId}/map`)}
         />
