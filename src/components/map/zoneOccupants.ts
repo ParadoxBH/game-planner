@@ -1,4 +1,4 @@
-import type { LocationDocument, MarkerOccupant, SpawnRule } from "../../api/content";
+import type { LocationDocument, MapMarker, MarkerOccupant, SpawnRule } from "../../api/content";
 import { areasContain, areasSize, parseWKTAreas, parseWKTPoint } from "../../utils/wkt";
 
 /**
@@ -31,7 +31,7 @@ export interface ZoneMarkers {
 const LOCATION_CATEGORY = "location_category";
 
 /** As zonas (ext ids de local) em que a regra vale: o local dela e os locais das categorias da condição. */
-export function ruleZones(rule: SpawnRule, locations: LocationDocument[]): string[] {
+export function ruleZones(rule: Pick<SpawnRule, "location" | "conditions">, locations: LocationDocument[]): string[] {
   const zones = new Set<string>();
   if (rule.location) zones.add(rule.location);
   const categories = (rule.conditions ?? [])
@@ -193,4 +193,60 @@ export function clusterOffsets(count: number, size: number, perRow = 4, gap = 4)
     const column = index - row * perRow;
     return [(column - (inRow - 1) / 2) * step, (row - (rows - 1) / 2) * step];
   });
+}
+
+/** Um ocupante dentro de uma zona: quantos pontos fixos tem ali e se também nasce nela por regra. */
+export interface ZoneContentEntry {
+  occupant: MarkerOccupant;
+  points: number;
+  byRule: boolean;
+}
+
+export interface ZoneContentGroup {
+  /** Chave do grupo (nó do layout, categoria principal); null é "Outros". */
+  key: string | null;
+  entries: ZoneContentEntry[];
+}
+
+/**
+ * O que há numa zona: pontos com posição dentro da área (ou ligados a ela) e o que nasce nela por regra, um por
+ * ocupante, agrupado por `keyOf`. Grupos maiores primeiro, "Outros" no fim; dentro, pelo nome.
+ */
+export function zoneContents(
+  location: LocationDocument,
+  markers: MapMarker[],
+  rules: SpawnRule[],
+  locations: LocationDocument[],
+  keyOf: GroupKeyOf,
+  /** Ordem dos grupos (a da árvore do layout); sem ela, os maiores primeiro. "Outros" fica sempre no fim. */
+  rankOf?: (key: string) => number,
+): ZoneContentGroup[] {
+  const areas = parseWKTAreas(location.area);
+  const entries = new Map<string, ZoneContentEntry>();
+  const add = (occupant: MarkerOccupant, point: boolean) => {
+    const key = `${occupant.kind ?? ""}:${occupant.extId}`;
+    const entry = entries.get(key) ?? { occupant, points: 0, byRule: false };
+    if (point) entry.points++;
+    else entry.byRule = true;
+    entries.set(key, entry);
+  };
+  markers.forEach((marker) => {
+    if (!marker.position) return;
+    const inside =
+      marker.location === location.extId || (areas.length > 0 && areasContain(areas, parseWKTPoint(marker.position) as [number, number]));
+    if (inside) marker.occupants.forEach((occupant) => add(occupant, true));
+  });
+  (occupantsByZone(rules, locations).get(location.extId) ?? []).forEach(({ occupant }) => add(occupant, false));
+
+  const groups = new Map<string | null, ZoneContentEntry[]>();
+  entries.forEach((entry) => {
+    const key = keyOf(entry.occupant);
+    groups.set(key, [...(groups.get(key) ?? []), entry]);
+  });
+  const name = (entry: ZoneContentEntry) => entry.occupant.name ?? entry.occupant.extId;
+  return [...groups]
+    .map(([key, list]) => ({ key, entries: list.sort((a, b) => name(a).localeCompare(name(b))) }))
+    .sort((a, b) =>
+      a.key === null ? 1 : b.key === null ? -1 : rankOf ? rankOf(a.key) - rankOf(b.key) : b.entries.length - a.entries.length,
+    );
 }

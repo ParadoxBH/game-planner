@@ -3,7 +3,6 @@ import {
   Alert,
   Avatar,
   Box,
-  Button,
   CircularProgress,
   Divider,
   IconButton,
@@ -20,7 +19,6 @@ import {
   Typography,
 } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
-import EditIcon from "@mui/icons-material/Edit";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import AddLocationAltIcon from "@mui/icons-material/AddLocationAlt";
 import RuleIcon from "@mui/icons-material/Rule";
@@ -106,12 +104,14 @@ import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./S
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
 import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
+import { ZoneContentsPanel } from "./ZoneContentsPanel";
 import { clusterOffsets, primaryCategory, zoneMarkers } from "./zoneOccupants";
 import { MapLayoutTree, type LayoutFilter } from "./MapLayoutTree";
 import type { PreviewOccupant } from "./useMapLayoutDraft";
 
 export interface NavigationItem {
-  type: "entity" | "item";
+  /** location: uma zona do mapa, com o que há nela. */
+  type: "entity" | "item" | "location";
   id: string;
 }
 
@@ -797,6 +797,50 @@ export const MapView = () => {
     ],
   );
 
+  const primaryCategories = useMemo(
+    () => new Set((categories.data?.content ?? []).filter((category) => category.primary).map((category) => category.extId)),
+    [categories.data],
+  );
+  // Grupo de um ocupante nas bolinhas e no popup das zonas: o nó do layout, ou a categoria principal sem layout.
+  const groupKeyOf = useCallback(
+    (occupant: MapMarker["occupants"][number]) =>
+      layoutFilter ? (layoutFilter.nodeOf.get(occupant.extId) ?? null) : primaryCategory(occupant, primaryCategories),
+    [layoutFilter, primaryCategories],
+  );
+  // Com layout, os grupos do popup da zona seguem a ordem da árvore.
+  const groupRank = useMemo(() => {
+    if (!layoutFilter) return undefined;
+    const order = new Map(flattenNodes(layoutFilter.filter.nodes).map((node, index) => [node.id, index]));
+    return (key: string) => order.get(key) ?? Number.MAX_SAFE_INTEGER;
+  }, [layoutFilter]);
+  const groupLabel = useCallback(
+    (key: string) => (layoutFilter ? layoutFilter.nodeById.get(key)?.label : categoryNames.get(key)) ?? key,
+    [layoutFilter, categoryNames],
+  );
+
+  // Clicar numa zona abre no painel da direita o que há nela (pilha nova: a zona é o começo da navegação).
+  const openZone = useCallback((extId: string) => setNavigationStack([{ type: "location", id: extId }]), []);
+  const renderZone = useCallback(
+    (extId: string) => {
+      const location = locationList.find((each) => each.extId === extId);
+      if (!location) return null;
+      return (
+        <ZoneContentsPanel
+          location={location}
+          markers={markerList}
+          rules={zoneRules}
+          locations={locationList}
+          groupKeyOf={groupKeyOf}
+          groupLabel={groupLabel}
+          groupRank={groupRank}
+          onExpand={(kind, id) => pushNavigation({ type: kind, id })}
+          onEdit={canEdit ? () => setEditing({ kind: "location", extId }) : undefined}
+        />
+      );
+    },
+    [locationList, markerList, zoneRules, groupKeyOf, groupLabel, groupRank, pushNavigation, canEdit],
+  );
+
   const locationElements = useMemo(
     () =>
       (urlFiltered ? EMPTY_LOCATIONS : locationList).map((location) => {
@@ -810,7 +854,8 @@ export const MapView = () => {
         const name = location.name ?? location.extId;
         const labeled = LABELED_LOCATION_TYPES.has(type);
         const color = locationColor(type, location.extId, theme.palette.primary.main);
-        const interactive = !activeTool && (!labeled || canEdit);
+        // Toda zona abre o popup com o que há nela; só a ferramenta de desenho ativa desliga o clique.
+        const interactive = !activeTool;
         const entry = { label: name, secondary: typeLabel(type), kind: "location" as const, iconMediaId: null };
         const content = (
           <>
@@ -819,22 +864,6 @@ export const MapView = () => {
                 {name}
               </Tooltip>
             )}
-            <Popup>
-              <Stack spacing={0.5} alignItems="flex-start">
-                <Typography variant="subtitle2">{name}</Typography>
-                {location.summary && <Typography variant="caption">{location.summary}</Typography>}
-                {canEdit && (
-                  <Button
-                    size="small"
-                    startIcon={<EditIcon />}
-                    onClick={() => setEditing({ kind: "location", extId: location.extId })}
-                    sx={{ textTransform: "none" }}
-                  >
-                    Editar local
-                  </Button>
-                )}
-              </Stack>
-            </Popup>
           </>
         );
 
@@ -847,6 +876,7 @@ export const MapView = () => {
               radius={6}
               pathOptions={{ color, fillColor: color, fillOpacity: 0.6, weight: 2 }}
               interactive={interactive}
+              eventHandlers={interactive ? { click: () => openZone(location.extId) } : undefined}
               ref={interactive ? pickable(`location:${location.extId}`, { ...entry, size: 0, radius: 10 }) : undefined}
             >
               {content}
@@ -862,19 +892,28 @@ export const MapView = () => {
             positions={positions}
             pathOptions={{ color, fillOpacity: 0.1, weight: 2 }}
             interactive={interactive}
+            eventHandlers={interactive ? { click: () => openZone(location.extId) } : undefined}
             ref={interactive ? pickable(`location:${location.extId}`, { ...entry, areas, size: areasSize(areas), radius: 0 }) : undefined}
           >
             {content}
           </Polygon>
         );
       }),
-    [urlFiltered, locationList, visibleTypes, visibleLocationCategories, stats, toLatLng, activeTool, theme, canEdit, pickable],
+    [
+      urlFiltered,
+      locationList,
+      visibleTypes,
+      visibleLocationCategories,
+      stats,
+      toLatLng,
+      activeTool,
+      theme,
+      canEdit,
+      pickable,
+      openZone,
+    ],
   );
 
-  const primaryCategories = useMemo(
-    () => new Set((categories.data?.content ?? []).filter((category) => category.primary).map((category) => category.extId)),
-    [categories.data],
-  );
   const categoryIcons = useMemo(
     () => new Map((categories.data?.content ?? []).map((category) => [category.extId, currentMedia(category.media, "icon") ?? null])),
     [categories.data],
@@ -897,14 +936,8 @@ export const MapView = () => {
   }, [selectedMap, activeEventIds]);
   const occupiedZones = useMemo(
     () =>
-      zoneMarkers(
-        zoneRules,
-        locationList,
-        layoutFilter
-          ? (occupant) => layoutFilter.nodeOf.get(occupant.extId) ?? null
-          : (occupant) => primaryCategory(occupant, primaryCategories),
-      ),
-    [zoneRules, locationList, primaryCategories, layoutFilter],
+      zoneMarkers(zoneRules, locationList, groupKeyOf),
+    [zoneRules, locationList, groupKeyOf],
   );
 
   const zoneElements = useMemo(
@@ -1451,6 +1484,7 @@ export const MapView = () => {
           onPush={pushNavigation}
           onPop={() => setNavigationStack((stack) => stack.slice(0, -1))}
           onClose={() => setNavigationStack([])}
+          renderLocation={renderZone}
         />
       )}
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LocationDocument, MarkerOccupant, SpawnRule } from "../../api/content";
 import { areasContain, parseWKTAreas } from "../../utils/wkt";
-import { clusterOffsets, groupByPrimaryCategory, interiorPoint, occupantsByZone, primaryCategory, ruleZones, zoneMarkers } from "./zoneOccupants";
+import { clusterOffsets, groupByPrimaryCategory, interiorPoint, occupantsByZone, primaryCategory, ruleZones, zoneContents, zoneMarkers } from "./zoneOccupants";
 
 function location(extId: string, area: string, categories: string[] = []): LocationDocument {
   return { extId, name: extId, area, categories } as unknown as LocationDocument;
@@ -101,5 +101,29 @@ describe("zoneOccupants", () => {
     const five = clusterOffsets(5, 32, 4);
     expect(five[4]).toEqual([0, 18]);
     expect(five[0][1]).toBe(-18);
+  });
+});
+
+describe("zoneContents", () => {
+  it("junta pontos dentro da área, ligados ao local e regras, agrupando com Outros no fim", () => {
+    const marker = (extId: string, position: string, occupants: MarkerOccupant[], location: string | null = null) =>
+      ({ extId, name: null, position, location, respawnMode: null, respawnDelayMinutes: null, iconMediaId: null, occupants, events: [] });
+    const npc = occupant("ana", ["npc"]);
+    const groups = zoneContents(
+      locations[0],
+      [
+        marker("p1", "POINT (5 5)", [npc]),
+        marker("p2", "POINT (6 6)", [npc]),
+        marker("fora", "POINT (50 50)", [occupant("longe", ["npc"])]),
+        marker("ligado", "POINT (90 90)", [occupant("bau", [])], "lago_a"),
+      ],
+      [rule("r", [occupant("carpa", ["peixe"]), occupant("tilapia", ["peixe"])], { category: "lago" })],
+      locations,
+      (o) => o.categories[0] ?? null,
+    );
+    expect(groups.map((g) => g.key)).toEqual(["peixe", "npc", null]);
+    expect(groups[1].entries[0]).toMatchObject({ points: 2, byRule: false });
+    expect(groups[0].entries.map((e) => e.occupant.extId)).toEqual(["carpa", "tilapia"]);
+    expect(groups[2].entries[0].occupant.extId).toBe("bau");
   });
 });

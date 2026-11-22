@@ -318,23 +318,32 @@ interface InfoDrawerProps {
   onPush: (item: NavigationItem) => void;
   onPop: () => void;
   onClose: () => void;
+  /** Conteúdo de uma zona do mapa (o mapa é quem sabe o que há nela). */
+  renderLocation?: (id: string) => ReactNode;
 }
 
-/** Resumo de item ou entidade ao lado do mapa, lido do agregado /details, com pilha para ir e voltar. */
-export const InfoDrawer = ({ stack, onSelectMap, onPush, onPop, onClose }: InfoDrawerProps) => {
+const TITLES: Record<NavigationItem["type"], string> = { entity: "Entidade", item: "Item", location: "Zona" };
+
+/**
+ * Resumo ao lado do mapa, com pilha para ir e voltar: item ou entidade, lidos do agregado /details, ou o que há
+ * numa zona clicada no mapa.
+ */
+export const InfoDrawer = ({ stack, onSelectMap, onPush, onPop, onClose, renderLocation }: InfoDrawerProps) => {
   const { gameId = "" } = useParams<{ gameId: string }>();
   const current = stack[stack.length - 1];
   if (!current) return null;
 
   return (
     <BaseDrawer
-      title={current.type === "entity" ? "Entidade" : "Item"}
+      title={TITLES[current.type]}
       onClose={onClose}
       onPop={onPop}
-      to={contentRoute(gameId, current.type, current.id)!}
+      to={contentRoute(gameId, current.type, current.id) ?? undefined}
       showBackButton={stack.length > 1}
     >
-      {current.type === "entity" ? (
+      {current.type === "location" ? (
+        renderLocation?.(current.id)
+      ) : current.type === "entity" ? (
         <EntityPanel key={`entity-${current.id}`} gameId={gameId} id={current.id} onPush={onPush} onSelectMap={onSelectMap} />
       ) : (
         <ItemPanel key={`item-${current.id}`} gameId={gameId} id={current.id} onPush={onPush} onSelectMap={onSelectMap} />
