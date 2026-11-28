@@ -66,6 +66,9 @@ public class IpRateLimitFilter extends OncePerRequestFilter {
         this.rules = limits == null ? List.of() : List.of(
                 new Rule("login", Duration.ofMinutes(1), limits.loginPerMinute(),
                         r -> isPost(r) && path(r).equals("/api/v1/auth/login")),
+                // Trocar senha confere a atual: com um token roubado, seria força bruta. Mesma cota do login.
+                new Rule("password", Duration.ofMinutes(1), limits.loginPerMinute(),
+                        r -> isPost(r) && path(r).equals("/api/v1/auth/password")),
                 new Rule("register", Duration.ofHours(1), limits.registerPerHour(),
                         r -> isPost(r) && path(r).equals("/api/v1/auth/register")),
                 new Rule("refresh", Duration.ofMinutes(1), limits.refreshPerMinute(),

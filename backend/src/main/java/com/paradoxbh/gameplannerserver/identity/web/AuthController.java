@@ -57,6 +57,16 @@ public class AuthController {
         return tokensFor(auth.refresh(request.refreshToken()));
     }
 
+    /**
+     * Troca a senha do usuário logado. Encerra todas as sessões (os tokens anteriores, em qualquer
+     * aparelho, deixam de valer) e devolve tokens novos para este aparelho continuar logado.
+     */
+    @PostMapping("/password")
+    public TokenResponse changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        AppUser user = auth.changePassword(currentUser.require(), request.currentPassword(), request.newPassword());
+        return tokensFor(user);
+    }
+
     @GetMapping("/me")
     public MeResponse me() {
         AppUser user = currentUser.require();
@@ -69,8 +79,8 @@ public class AuthController {
 
     private TokenResponse tokensFor(AppUser user) {
         return new TokenResponse(
-                tokens.issueAccessToken(user.getUsername()),
-                tokens.issueRefreshToken(user.getUsername()),
+                tokens.issueAccessToken(user),
+                tokens.issueRefreshToken(user),
                 tokens.accessTokenSeconds());
     }
 
@@ -89,6 +99,9 @@ public class AuthController {
     }
 
     public record RefreshRequest(@NotBlank String refreshToken) {
+    }
+
+    public record ChangePasswordRequest(@NotBlank String currentPassword, @NotBlank String newPassword) {
     }
 
     public record TokenResponse(String accessToken, String refreshToken, long expiresInSeconds) {

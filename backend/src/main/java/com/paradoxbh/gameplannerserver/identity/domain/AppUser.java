@@ -40,6 +40,10 @@ public class AppUser {
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
+    /** Versão dos tokens: trocar a senha incrementa e invalida todos os tokens emitidos antes. */
+    @Column(nullable = false)
+    private int tokenVersion;
+
     public boolean isActive() {
         return "active".equals(status);
     }

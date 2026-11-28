@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
 import com.paradoxbh.gameplannerserver.config.GamePlannerProperties;
+import com.paradoxbh.gameplannerserver.identity.domain.AppUser;
 
 /**
  * Emite e valida os JWT.
@@ -28,6 +29,7 @@ public class TokenService {
     static final String CLAIM_TYPE = "typ";
     static final String TYPE_ACCESS = "access";
     static final String TYPE_REFRESH = "refresh";
+    static final String CLAIM_VERSION = "ver";
 
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
@@ -39,20 +41,26 @@ public class TokenService {
         this.config = properties.jwt();
     }
 
-    public String issueAccessToken(String username) {
-        return issue(username, TYPE_ACCESS, config.accessTokenTtl());
+    public String issueAccessToken(AppUser user) {
+        return issue(user, TYPE_ACCESS, config.accessTokenTtl());
     }
 
-    public String issueRefreshToken(String username) {
-        return issue(username, TYPE_REFRESH, config.refreshTokenTtl());
+    public String issueRefreshToken(AppUser user) {
+        return issue(user, TYPE_REFRESH, config.refreshTokenTtl());
+    }
+
+    /** Versão em que o token foi emitido. Token anterior ao claim "ver" conta como 0. */
+    public static int versionOf(Jwt jwt) {
+        Object version = jwt.getClaim(CLAIM_VERSION);
+        return version instanceof Number number ? number.intValue() : 0;
     }
 
     public long accessTokenSeconds() {
         return config.accessTokenTtl().toSeconds();
     }
 
-    /** Valida um refresh token e devolve o username. */
-    public String usernameFromRefreshToken(String token) {
+    /** Valida um refresh token (assinatura, validade, emissor, tipo) e o devolve decodificado. */
+    public Jwt decodeRefreshToken(String token) {
         Jwt jwt;
         try {
             jwt = decoder.decode(token);
@@ -62,17 +70,18 @@ public class TokenService {
         if (!TYPE_REFRESH.equals(jwt.getClaimAsString(CLAIM_TYPE))) {
             throw ApiException.unauthorized("Token informado não é um refresh token");
         }
-        return jwt.getSubject();
+        return jwt;
     }
 
-    private String issue(String username, String type, java.time.Duration ttl) {
+    private String issue(AppUser user, String type, java.time.Duration ttl) {
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(config.issuer())
-                .subject(username)
+                .subject(user.getUsername())
                 .issuedAt(now)
                 .expiresAt(now.plus(ttl))
                 .claim(CLAIM_TYPE, type)
+                .claim(CLAIM_VERSION, user.getTokenVersion())
                 .build();
 
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();

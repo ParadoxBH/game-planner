@@ -34,7 +34,9 @@ public class CurrentUser {
             return Optional.empty();
         }
         // Token emitido antes da V24 pode ter maiúscula no subject.
-        return users.findById(Usernames.normalize(jwt.getSubject()));
+        // Token de versão antiga (senha trocada depois dele) não identifica mais ninguém.
+        return users.findById(Usernames.normalize(jwt.getSubject()))
+                .filter(user -> user.getTokenVersion() == TokenService.versionOf(jwt));
     }
 
     /** O usuário autenticado, ou 401. */
