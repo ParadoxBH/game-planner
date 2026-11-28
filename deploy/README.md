@@ -147,13 +147,53 @@ e adicioná-la ao `/root/.ssh/authorized_keys` do servidor.
 
 1. DNS: `A` `outro` → IP da VPS (dispensável se já tiver o `*`).
 2. O compose do projeto publica em `127.0.0.1:8082` (uma porta livre por projeto).
-3. Acrescentar ao `/etc/caddy/Caddyfile`:
+3. Acrescentar ao **`deploy/Caddyfile` deste repositório** (não direto no servidor: o
+   `update.sh` copia este arquivo por cima do `/etc/caddy/Caddyfile` a cada deploy):
    ```
    outro.paradoxbh.cloud {
+       import security_headers
        reverse_proxy 127.0.0.1:8082
    }
    ```
-4. `systemctl reload caddy`.
+4. `npm run deploy` (valida, copia e recarrega o Caddy).
+
+## 7. Segurança
+
+| Camada | O que protege | Onde |
+|---|---|---|
+| Firewall (ufw) | só 22, 80 e 443 abertos; banco e backend não têm porta para fora | VPS |
+| fail2ban | IP que erra login no SSH 5 vezes em 10 min fica banido 4h (reincidente: até 1 semana) | `/etc/fail2ban/jail.local` |
+| Limite por IP | login 10/min, cadastro 5/hora, refresh 30/min, consultas abertas 120/min, resto da API sem login 600/min | `IpRateLimitFilter`, `application.properties` |
+| Limite por usuário | 60 escritas/min (admin não tem limite) | `RateLimitFilter` |
+| Teto de recursos | app e banco até 2 GB / 1,5 CPU cada, web 256 MB: um pico não derruba o resto | `docker-compose.prod.yml` |
+| Cabeçalhos HTTP | HSTS, nosniff, anti-iframe, sem anunciar o servidor | `deploy/Caddyfile` |
+| Atualizações | `unattended-upgrades` aplica correções de segurança do Debian sozinho | VPS |
+
+Pedido barrado pelo limite recebe `429` com `Retry-After`. Para desligar o limite por IP numa
+emergência: `RATE_LIMIT_PER_IP=false` no `backend/.env` e `npm run deploy -- --force`.
+
+Ver quem o fail2ban baniu: `ssh gameplanner-vps fail2ban-client status sshd`.
+Desbanir: `ssh gameplanner-vps fail2ban-client set sshd unbanip <IP>`.
+
+## 8. Backup
+
+Todo dia às 01:00 (Brasília) o `deploy/backup.sh` grava em `/var/backups/gameplanner` o banco
+(`db-DATA.dump`) e as imagens (`media-DATA.tgz`), guardando 7 dias.
+
+```bash
+systemctl list-timers gameplanner-backup.timer     # próxima execução
+/opt/game-planner/deploy/backup.sh                  # backup agora
+ls -lh /var/backups/gameplanner
+```
+
+O backup fica **no próprio servidor**: cobre erro humano e banco estragado, não a perda da VPS.
+Para ter uma cópia fora, baixe de vez em quando (PowerShell):
+
+```powershell
+scp -r gameplanner-vps:/var/backups/gameplanner .\backups
+```
+
+Restaurar = o mesmo da seção 4b, usando o `.dump` e o `.tgz` do dia escolhido.
 
 ## Testar localmente antes
 

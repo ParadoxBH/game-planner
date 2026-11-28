@@ -8,14 +8,38 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-echo "==> Baixando do GitHub"
-git fetch --quiet origin main
-if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
-  echo "    Já está na versão mais nova ($(git log --oneline -1))."
-  [ "${1:-}" = "--force" ] || exit 0
+if [ "${1:-}" != "--pulled" ]; then
+  echo "==> Baixando do GitHub"
+  git fetch --quiet origin main
+  if [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]; then
+    echo "    Já está na versão mais nova ($(git log --oneline -1))."
+    [ "${1:-}" = "--force" ] || exit 0
+  fi
+  git reset --quiet --hard origin/main
+  echo "    Agora em: $(git log --oneline -1)"
+  # O reset pode ter trocado este próprio script: continua pela versão nova.
+  exec "$0" --pulled
 fi
-git reset --quiet --hard origin/main
-echo "    Agora em: $(git log --oneline -1)"
+
+echo "==> Configuração do servidor (Caddy da borda, timer de backup)"
+if ! cmp -s deploy/Caddyfile /etc/caddy/Caddyfile; then
+  caddy validate --config deploy/Caddyfile --adapter caddyfile >/dev/null
+  cp deploy/Caddyfile /etc/caddy/Caddyfile
+  systemctl reload caddy
+  echo "    Caddyfile atualizado."
+fi
+units_changed=0
+for unit in deploy/systemd/*; do
+  if ! cmp -s "$unit" "/etc/systemd/system/$(basename "$unit")"; then
+    cp "$unit" /etc/systemd/system/
+    units_changed=1
+  fi
+done
+if [ "$units_changed" = 1 ]; then
+  systemctl daemon-reload
+  systemctl enable --now gameplanner-backup.timer >/dev/null 2>&1
+  echo "    Timer de backup atualizado."
+fi
 
 echo "==> Reconstruindo e reiniciando (o banco e as imagens são mantidos)"
 cd backend
