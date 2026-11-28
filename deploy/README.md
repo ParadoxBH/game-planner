@@ -175,6 +175,15 @@ emergência: `RATE_LIMIT_PER_IP=false` no `backend/.env` e `npm run deploy -- --
 Ver quem o fail2ban baniu: `ssh gameplanner-vps fail2ban-client status sshd`.
 Desbanir: `ssh gameplanner-vps fail2ban-client set sshd unbanip <IP>`.
 
+## Esqueci a senha
+
+O site ainda não tem recuperação de senha. Quem tem acesso SSH redefine (você digita a senha nova;
+só o hash vai para o banco, e todas as sessões da conta são encerradas):
+
+```powershell
+ssh -t gameplanner-vps /opt/game-planner/deploy/reset-password.sh paradoxbh
+```
+
 ## 8. Backup
 
 Todo dia às 01:00 (Brasília) o `deploy/backup.sh` grava em `/var/backups/gameplanner` o banco
