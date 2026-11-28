@@ -192,7 +192,7 @@ public class ContentService {
     public <D extends ContentDocument<D>> List<RevisionSummary> revisions(ContentHandler<D> handler, String gameId,
                                                                           String extId) {
         access.requireReadable(gameId);
-        return revisions.list(gameId, handler.kind(), ExtIds.require(extId, "extId"));
+        return revisions.list(gameId, handler.kind(), ExtIds.require(extId, "extId"), access.canSeeUsernames(gameId));
     }
 
     public <D extends ContentDocument<D>> D revision(ContentHandler<D> handler, String gameId, String extId,
@@ -200,7 +200,7 @@ public class ContentService {
         access.requireReadable(gameId);
         String id = ExtIds.require(extId, "extId");
         return revisions.snapshot(gameId, handler.kind(), id, revision)
-                .map(snapshot -> json.readValue(snapshot, handler.documentType()))
+                .map(snapshot -> withoutMediaAuthors(json.readValue(snapshot, handler.documentType())))
                 .orElseThrow(() -> ApiException.notFound("Revisão " + revision));
     }
 
@@ -334,6 +334,16 @@ public class ContentService {
             return "number";
         }
         return value instanceof Boolean ? "boolean" : "text";
+    }
+
+    /** Snapshot antigo guarda o username de quem ligou cada imagem: não sai na API. */
+    private static <D extends ContentDocument<D>> D withoutMediaAuthors(D document) {
+        if (document.media() == null) {
+            return document;
+        }
+        return document.withMedia(document.media().stream()
+                .map(link -> new MediaLink(link.usage(), link.mediaId(), null, link.addedAt()))
+                .toList());
     }
 
     private String snapshot(ContentDocument<?> document) {

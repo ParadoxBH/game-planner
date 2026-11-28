@@ -164,8 +164,10 @@ public abstract class AbstractContentHandler<D extends ContentDocument<D>, C> im
                 QueryField.column("extId", "Código", FieldType.TEXT, "t.ext_id"),
                 QueryField.column("createdAt", "Criado em", FieldType.DATETIME, "t.created_at"),
                 QueryField.column("updatedAt", "Alterado em", FieldType.DATETIME, "t.updated_at"),
-                QueryField.column("createdBy", "Criado por", FieldType.TEXT, "t.created_by"),
-                QueryField.column("updatedBy", "Alterado por", FieldType.TEXT, "t.updated_by"),
+                // Filtra pelo nome de exibição, o mesmo que a resposta mostra: filtrar pelo username
+                // deixaria descobrir quais usernames existem.
+                QueryField.column("createdBy", "Criado por", FieldType.TEXT, publicName("t.created_by")),
+                QueryField.column("updatedBy", "Alterado por", FieldType.TEXT, publicName("t.updated_by")),
                 // Tem ícone ligado ao código (content_media): o seletor de imagem lista só o que tem o que mostrar.
                 QueryField.flag("hasIcon", "Tem ícone", "EXISTS (SELECT 1 FROM content_media m WHERE m.game_id = t.game_id"
                         + " AND m.kind = :kind AND m.ext_id = t.ext_id AND m.usage = 'icon')")));
@@ -302,10 +304,18 @@ public abstract class AbstractContentHandler<D extends ContentDocument<D>, C> im
         return params;
     }
 
+    /** Nome de exibição do autor guardado em {@code usernameColumn}. */
+    private static String publicName(String usernameColumn) {
+        return "(SELECT coalesce(nullif(u.display_name, ''), 'Usuário') FROM app_user u WHERE u.username = "
+                + usernameColumn + ")";
+    }
+
     private String selectSql() {
         List<String> columns = new ArrayList<>(List.of("t.game_id", "t.ext_id"));
         writeColumns().forEach(column -> columns.add(readValue(column)));
-        columns.addAll(List.of("t.created_by", "t.updated_by", "t.created_at", "t.updated_at"));
+        // Autoria sai com o nome de exibição: o username é metade do login e não fica público.
+        columns.addAll(List.of(publicName("t.created_by") + " AS created_by",
+                publicName("t.updated_by") + " AS updated_by", "t.created_at", "t.updated_at"));
         columns.add("(SELECT coalesce(max(r.revision), 0) FROM content_revision r WHERE r.game_id = t.game_id"
                 + " AND r.kind = '" + kind().code() + "' AND r.ext_id = t.ext_id) AS revision");
         return "SELECT " + String.join(", ", columns) + " FROM " + table() + " t";

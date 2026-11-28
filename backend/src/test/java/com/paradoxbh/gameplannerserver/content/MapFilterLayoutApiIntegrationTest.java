@@ -40,7 +40,7 @@ class MapFilterLayoutApiIntegrationTest extends ContentApiTest {
         send(put(LAYOUTS + "/{scope}", game, "default"), "moderador", json(TREE))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.scope").value("default"))
-                .andExpect(jsonPath("$.updatedBy").value("moderador"))
+                .andExpect(jsonPath("$.updatedBy").value("Nome moderador"))
                 .andExpect(jsonPath("$.nodes[0].label").value("Pesca"))
                 // Começar ligado é o padrão e não é guardado; inclusão repetida vira uma.
                 .andExpect(jsonPath("$.nodes[0].children[0].defaultVisible").doesNotExist())

@@ -72,6 +72,20 @@ public class GameAccess {
         return game;
     }
 
+    /**
+     * Quem enxerga o username (login) dos autores no histórico: moderador do jogo ou platform_admin,
+     * que precisam dele para filtrar e desfazer estrago. Os demais veem só o nome de exibição: o
+     * username é metade do login e não deve ficar público.
+     */
+    public boolean canSeeUsernames(String gameId) {
+        AppUser user = currentUser.find().orElse(null);
+        if (user == null) {
+            return false;
+        }
+        return user.isPlatformAdmin()
+                || roleOf(gameId, user.getUsername()).map(role -> role.atLeast(GameRole.MODERATOR)).orElse(false);
+    }
+
     public Optional<GameRole> roleOf(String gameId, String username) {
         return members.findByGameIdAndUsername(gameId, username).map(m -> m.roleAsEnum());
     }

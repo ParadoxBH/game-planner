@@ -43,7 +43,7 @@ class ContentApiIntegrationTest extends ContentApiTest {
                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.meta.revision").value(1))
-                .andExpect(jsonPath("$.meta.createdBy").value("editor"))
+                .andExpect(jsonPath("$.meta.createdBy").value("Nome editor"))
                 .andExpect(jsonPath("$.categories.length()").value(2));
 
         mvc.perform(get(ITEM, game, "Hound (1)_abc"))
@@ -427,7 +427,7 @@ class ContentApiIntegrationTest extends ContentApiTest {
                 .andExpect(jsonPath("$.media[0].usage").value("icon"))
                 .andExpect(jsonPath("$.media[1].mediaId").value(firstShot))
                 .andExpect(jsonPath("$.media[2].mediaId").value(secondShot))
-                .andExpect(jsonPath("$.media[1].addedBy").value("editor"))
+                .andExpect(jsonPath("$.media[1].addedBy").value("Nome editor"))
                 .andExpect(jsonPath("$.media[1].addedAt").exists());
 
         // Outra pessoa reordena as fotos e adiciona um ícone novo: quem já estava mantém a autoria.
@@ -440,9 +440,9 @@ class ContentApiIntegrationTest extends ContentApiTest {
                 """.formatted(icon, newerIcon, secondShot, firstShot)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.media[1].mediaId").value(newerIcon))
-                .andExpect(jsonPath("$.media[1].addedBy").value("moderador"))
+                .andExpect(jsonPath("$.media[1].addedBy").value("Nome moderador"))
                 .andExpect(jsonPath("$.media[2].mediaId").value(secondShot))
-                .andExpect(jsonPath("$.media[2].addedBy").value("editor"))
+                .andExpect(jsonPath("$.media[2].addedBy").value("Nome editor"))
                 .andExpect(jsonPath("$.media[3].mediaId").value(firstShot));
 
         // Entre dois ícones, o exibido é o adicionado por último.
@@ -476,7 +476,7 @@ class ContentApiIntegrationTest extends ContentApiTest {
         send(post(media, game, "novo"), "editor", link)
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].mediaId").value(shot))
-                .andExpect(jsonPath("$[0].addedBy").value("editor"));
+                .andExpect(jsonPath("$[0].addedBy").value("Nome editor"));
         send(post(media, game, "novo"), "editor", link)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
@@ -511,7 +511,7 @@ class ContentApiIntegrationTest extends ContentApiTest {
                 json("{ 'media': [ { 'usage': 'capsule', 'mediaId': '%s' } ] }".formatted(capsule)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.media[0].usage").value("capsule"))
-                .andExpect(jsonPath("$.media[0].addedBy").value("admin"));
+                .andExpect(jsonPath("$.media[0].addedBy").value("Nome admin"));
 
         mvc.perform(get("/api/v1/games/{game}", game))
                 .andExpect(jsonPath("$.media[0].mediaId").value(capsule));

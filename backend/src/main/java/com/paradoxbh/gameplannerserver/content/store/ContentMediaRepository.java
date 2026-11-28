@@ -41,16 +41,24 @@ public class ContentMediaRepository {
     }
 
     /** Mídias de vários conteúdos do mesmo tipo num jogo, por ext_id. */
+    /**
+     * Quem ligou a imagem, como sai na API: o nome de exibição, nunca o username (que é metade do
+     * login). O {@link #replace} lê o username de verdade por consulta própria, para preservá-lo.
+     */
+    private static final String PUBLIC_ADDED_BY =
+            "coalesce(nullif(u.display_name, ''), 'Usuário') AS added_by";
+
     public Map<String, List<MediaLink>> load(String gameId, String kind, Collection<String> extIds) {
         if (extIds.isEmpty()) {
             return Map.of();
         }
         Map<String, List<MediaLink>> result = new HashMap<>();
         jdbc.sql("""
-                SELECT ext_id, usage, media_id, added_by, added_at FROM content_media
-                WHERE game_id = :game AND kind = :kind AND ext_id IN (:ids)
-                ORDER BY ext_id, usage, ordinal
-                """)
+                SELECT cm.ext_id, cm.usage, cm.media_id, %s, cm.added_at
+                FROM content_media cm LEFT JOIN app_user u ON u.username = cm.added_by
+                WHERE cm.game_id = :game AND cm.kind = :kind AND cm.ext_id IN (:ids)
+                ORDER BY cm.ext_id, cm.usage, cm.ordinal
+                """.formatted(PUBLIC_ADDED_BY))
                 .param("game", gameId).param("kind", kind).param("ids", extIds)
                 .query(rs -> {
                     result.computeIfAbsent(rs.getString("ext_id"), key -> new ArrayList<>())
@@ -68,10 +76,11 @@ public class ContentMediaRepository {
         }
         Map<String, List<MediaLink>> result = new HashMap<>();
         jdbc.sql("""
-                SELECT game_id, usage, media_id, added_by, added_at FROM content_media
-                WHERE kind = :kind AND game_id IN (:ids)
-                ORDER BY game_id, usage, ordinal
-                """)
+                SELECT cm.game_id, cm.usage, cm.media_id, %s, cm.added_at
+                FROM content_media cm LEFT JOIN app_user u ON u.username = cm.added_by
+                WHERE cm.kind = :kind AND cm.game_id IN (:ids)
+                ORDER BY cm.game_id, cm.usage, cm.ordinal
+                """.formatted(PUBLIC_ADDED_BY))
                 .param("kind", MediaUsages.GAME_KIND).param("ids", gameIds)
                 .query(rs -> {
                     result.computeIfAbsent(rs.getString("game_id"), key -> new ArrayList<>())

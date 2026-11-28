@@ -98,8 +98,8 @@ public abstract class ContentApiTest extends PostgisIntegrationTest {
 
     protected void user(String username, boolean verified, boolean platformAdmin) {
         jdbc.sql("""
-                INSERT INTO app_user (username, password_hash, verified, platform_admin)
-                VALUES (:username, 'teste', :verified, :admin)
+                INSERT INTO app_user (username, password_hash, verified, platform_admin, display_name)
+                VALUES (:username, 'teste', :verified, :admin, 'Nome ' || :username)
                 ON CONFLICT (username) DO NOTHING
                 """)
                 .param("username", username).param("verified", verified).param("admin", platformAdmin)

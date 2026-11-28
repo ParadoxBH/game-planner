@@ -18,6 +18,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.paradoxbh.gameplannerserver.identity.domain.AppUser;
+import com.paradoxbh.gameplannerserver.identity.repo.AppUserRepository;
 import com.paradoxbh.gameplannerserver.identity.service.CurrentUser;
 import com.paradoxbh.gameplannerserver.media.domain.Media;
 import com.paradoxbh.gameplannerserver.media.domain.MediaFile;
@@ -30,10 +32,12 @@ public class MediaController {
 
     private final MediaService media;
     private final CurrentUser currentUser;
+    private final AppUserRepository users;
 
-    public MediaController(MediaService media, CurrentUser currentUser) {
+    public MediaController(MediaService media, CurrentUser currentUser, AppUserRepository users) {
         this.media = media;
         this.currentUser = currentUser;
+        this.users = users;
     }
 
     /**
@@ -46,7 +50,7 @@ public class MediaController {
         String uploader = currentUser.requireWriter().getUsername();
         MediaService.UploadResult result = media.upload(file, uploader, large);
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(new UploadResponse(result.created(), MediaResponse.of(result.media())));
+                .body(new UploadResponse(result.created(), response(result.media())));
     }
 
     /**
@@ -56,18 +60,31 @@ public class MediaController {
     @GetMapping("/orphans")
     public List<MediaResponse> orphans() {
         currentUser.requirePlatformAdmin();
-        return media.orphans().stream().map(MediaResponse::of).toList();
+        return media.orphans().stream().map(this::response).toList();
     }
 
     @GetMapping("/{id}")
     public MediaResponse get(@PathVariable String id) {
-        return MediaResponse.of(media.find(id));
+        return response(media.find(id));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
         media.delete(id, currentUser.requireWriter());
+    }
+
+    /**
+     * {@code uploadedBy} é o username só para quem enviou e para platform_admin (que precisam dele
+     * para apagar); os demais veem o nome de exibição, porque o username é metade do login.
+     */
+    private MediaResponse response(Media item) {
+        AppUser viewer = currentUser.find().orElse(null);
+        String uploader = item.getUploadedBy();
+        boolean reveal = viewer != null && (viewer.isPlatformAdmin() || viewer.getUsername().equals(uploader));
+        String shown = reveal || uploader == null ? uploader
+                : users.findById(uploader).map(AppUser::getDisplayName).filter(name -> !name.isBlank()).orElse("Usuário");
+        return MediaResponse.of(item, shown);
     }
 
     public record UploadResponse(boolean created, MediaResponse media) {
@@ -80,7 +97,7 @@ public class MediaController {
     public record MediaResponse(String id, int width, int height, boolean animated,
                                 Map<String, VariantResponse> variants, String uploadedBy, Instant uploadedAt) {
 
-        static MediaResponse of(Media media) {
+        static MediaResponse of(Media media, String uploadedBy) {
             Map<String, VariantResponse> variants = new LinkedHashMap<>();
             for (MediaVariant variant : MediaVariant.values()) {
                 MediaFile file = media.getVariants().get(variant.code());
@@ -91,7 +108,7 @@ public class MediaController {
                 }
             }
             return new MediaResponse(media.getId(), media.getWidth(), media.getHeight(), media.isAnimated(),
-                    variants, media.getUploadedBy(), media.getUploadedAt());
+                    variants, uploadedBy, media.getUploadedAt());
         }
     }
 }

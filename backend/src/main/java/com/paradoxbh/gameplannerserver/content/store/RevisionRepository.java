@@ -51,14 +51,24 @@ public class RevisionRepository {
                 .update();
     }
 
+    /**
+     * Autor como aparece para fora: o username só com {@code reveal}; senão o nome de exibição.
+     * Exige {@code LEFT JOIN app_user u ON u.username = r.changed_by} e o parâmetro {@code :reveal}.
+     */
+    public static final String AUTHOR = """
+            CASE WHEN :reveal THEN r.changed_by
+                 ELSE coalesce(nullif(u.display_name, ''), 'Usuário') END AS changed_by""";
+
     /** Mais recente primeiro. Continua existindo depois que o conteúdo é apagado. */
-    public List<RevisionSummary> list(String gameId, ContentKind kind, String extId) {
+    public List<RevisionSummary> list(String gameId, ContentKind kind, String extId, boolean revealUsernames) {
         return jdbc.sql("""
-                SELECT revision, operation, changed_by, changed_at FROM content_revision
-                WHERE game_id = :game AND kind = :kind AND ext_id = :ext
-                ORDER BY revision DESC
-                """)
+                SELECT r.revision, r.operation, %s, r.changed_at
+                FROM content_revision r LEFT JOIN app_user u ON u.username = r.changed_by
+                WHERE r.game_id = :game AND r.kind = :kind AND r.ext_id = :ext
+                ORDER BY r.revision DESC
+                """.formatted(AUTHOR))
                 .param("game", gameId).param("kind", kind.code()).param("ext", extId)
+                .param("reveal", revealUsernames)
                 .query((rs, rowNum) -> new RevisionSummary(rs.getInt("revision"), rs.getString("operation"),
                         rs.getString("changed_by"), rs.getTimestamp("changed_at").toInstant()))
                 .list();
@@ -74,27 +84,30 @@ public class RevisionRepository {
     }
 
     /** Mudanças recentes do jogo, opcionalmente só de um autor — a base para desfazer estrago em massa. */
-    public ContentPage<Change> changes(String gameId, Instant since, String changedBy, int page, int size) {
+    public ContentPage<Change> changes(String gameId, Instant since, String changedBy, int page, int size,
+                                       boolean revealUsernames) {
         Map<String, Object> params = new HashMap<>();
         params.put("game", gameId);
-        StringBuilder where = new StringBuilder(" WHERE game_id = :game");
+        StringBuilder where = new StringBuilder(" WHERE r.game_id = :game");
         if (since != null) {
-            where.append(" AND changed_at >= :since");
+            where.append(" AND r.changed_at >= :since");
             params.put("since", OffsetDateTime.ofInstant(since, ZoneOffset.UTC));
         }
-        if (changedBy != null && !changedBy.isBlank()) {
-            where.append(" AND changed_by = :by");
+        // Filtrar por autor revelaria se um username existe: só para quem já vê os usernames.
+        if (revealUsernames && changedBy != null && !changedBy.isBlank()) {
+            where.append(" AND r.changed_by = :by");
             params.put("by", changedBy);
         }
 
-        long total = jdbc.sql("SELECT count(*) FROM content_revision" + where)
+        long total = jdbc.sql("SELECT count(*) FROM content_revision r" + where)
                 .params(params).query(Long.class).single();
 
         params.put("limit", size);
         params.put("offset", (long) page * size);
-        List<Change> content = jdbc.sql("SELECT kind, ext_id, revision, operation, changed_by, changed_at"
-                        + " FROM content_revision" + where
-                        + " ORDER BY changed_at DESC, kind, ext_id, revision DESC LIMIT :limit OFFSET :offset")
+        params.put("reveal", revealUsernames);
+        List<Change> content = jdbc.sql("SELECT r.kind, r.ext_id, r.revision, r.operation, " + AUTHOR + ", r.changed_at"
+                        + " FROM content_revision r LEFT JOIN app_user u ON u.username = r.changed_by" + where
+                        + " ORDER BY r.changed_at DESC, r.kind, r.ext_id, r.revision DESC LIMIT :limit OFFSET :offset")
                 .params(params)
                 .query((rs, rowNum) -> new Change(rs.getString("kind"), rs.getString("ext_id"),
                         rs.getInt("revision"), rs.getString("operation"), rs.getString("changed_by"),

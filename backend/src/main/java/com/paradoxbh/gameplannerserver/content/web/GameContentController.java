@@ -35,7 +35,7 @@ public class GameContentController {
         this.references = references;
     }
 
-    /** Mudanças recentes. {@code by} filtra por autor; {@code since} em ISO-8601, ex.: 2026-09-01T00:00:00Z. */
+    /** Mudanças recentes. {@code by} filtra por autor (username; só moderador e admin); {@code since} em ISO-8601, ex.: 2026-09-01T00:00:00Z. */
     @GetMapping("/changes")
     public ContentPage<Change> changes(@PathVariable String gameId,
                                        @RequestParam(required = false) Instant since,
@@ -44,7 +44,7 @@ public class GameContentController {
                                        @RequestParam(defaultValue = "50") int size) {
         access.requireReadable(gameId);
         ContentPage.requireValid(page, size);
-        return revisions.changes(gameId, since, by, page, size);
+        return revisions.changes(gameId, since, by, page, size, access.canSeeUsernames(gameId));
     }
 
     /** O que falta cadastrar, do mais referenciado para o menos. */

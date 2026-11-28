@@ -46,7 +46,9 @@ public class GameMemberController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<MemberResponse> list(@PathVariable String gameId) {
-        access.requireReadable(gameId);
+        // Só quem gere os membros vê a lista: ela expõe usernames (metade do login) e mostra
+        // quem tem poder no jogo, um alvo óbvio para tentativa de invasão.
+        access.requireOwner(gameId);
         return members.findByGameIdOrderByUsername(gameId).stream()
                 .map(m -> new MemberResponse(m.getUsername(), m.getRole(), m.getGrantedBy()))
                 .toList();

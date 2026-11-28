@@ -52,8 +52,10 @@ public class MapFilterLayoutRepository {
 
     public List<MapFilterLayout> list(String gameId) {
         return jdbc.sql("""
-                SELECT scope, tree::text AS tree, updated_by, updated_at FROM map_filter_layout
-                WHERE game_id = :game ORDER BY scope = 'default' DESC, scope
+                SELECT l.scope, l.tree::text AS tree, l.updated_at,
+                       coalesce(nullif(u.display_name, ''), 'Usuário') AS updated_by
+                FROM map_filter_layout l LEFT JOIN app_user u ON u.username = l.updated_by
+                WHERE l.game_id = :game ORDER BY l.scope = 'default' DESC, l.scope
                 """)
                 .param("game", gameId)
                 .query((rs, rowNum) -> new MapFilterLayout(rs.getString("scope"),
