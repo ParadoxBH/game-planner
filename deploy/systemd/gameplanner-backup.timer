@@ -1,0 +1,11 @@
+[Unit]
+Description=Backup diario do game-planner
+
+[Timer]
+# 04:00 no horario do servidor (UTC), 01:00 em Brasilia.
+OnCalendar=*-*-* 04:00:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

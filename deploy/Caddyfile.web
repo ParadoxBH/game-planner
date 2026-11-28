@@ -2,6 +2,11 @@
 {
 	admin off
 	auto_https off
+	servers {
+		# O Caddy da borda (rede privada do Docker) já pôs o IP real no X-Forwarded-For.
+		# Confiar nele faz o IP do cliente chegar ao backend, que limita pedidos por IP.
+		trusted_proxies static private_ranges
+	}
 }
 
 :80 {

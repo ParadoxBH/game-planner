@@ -18,7 +18,16 @@ public record GamePlannerProperties(Jwt jwt, Cors cors, RateLimit rateLimit, Med
 
     public record Cors(List<String> allowedOrigins) {}
 
-    public record RateLimit(int writesPerMinute) {}
+    public record RateLimit(int writesPerMinute, PerIp perIp) {}
+
+    /** Limites por IP das rotas abertas sem login (ver IpRateLimitFilter). 0 desliga a regra. */
+    public record PerIp(
+            boolean enabled,
+            int loginPerMinute,
+            int registerPerHour,
+            int refreshPerMinute,
+            int publicQueryPerMinute,
+            int anonymousPerMinute) {}
 
     /** Ver doc/backend_plan.md 4.7. Tamanho de variante é o maior lado, em pixels. */
     public record Media(

@@ -1,0 +1,8 @@
+[Unit]
+Description=Backup do game-planner (banco + imagens)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/game-planner/deploy/backup.sh
