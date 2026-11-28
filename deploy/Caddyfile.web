@@ -1,0 +1,27 @@
+# Caddy de dentro do container "web" (só HTTP; o HTTPS é do Caddy da borda, na VPS).
+{
+	admin off
+	auto_https off
+}
+
+:80 {
+	encode zstd gzip
+
+	# Backend: mesma origem que o front.
+	@backend path /api/* /media/* /actuator/*
+	handle @backend {
+		reverse_proxy app:8080
+	}
+
+	handle {
+		root * /srv
+
+		# Arquivos com hash no nome nunca mudam; o resto (index.html) sempre revalida.
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@other not path /assets/*
+		header @other Cache-Control "no-cache"
+
+		file_server
+	}
+}

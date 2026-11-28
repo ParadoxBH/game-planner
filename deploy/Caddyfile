@@ -1,0 +1,19 @@
+# Caddy da borda — instalado na VPS (apt install caddy), em /etc/caddy/Caddyfile.
+# HTTPS automático (Let's Encrypt) para cada domínio listado aqui.
+# Projeto novo = um bloco novo apontando para a porta (no loopback) do compose dele.
+#
+#   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+gameplanner.paradoxbh.cloud {
+	encode zstd gzip
+	# Upload de imagem de mapa vai até 40MB.
+	request_body {
+		max_size 45MB
+	}
+	reverse_proxy 127.0.0.1:8081
+}
+
+# Exemplo de outro projeto:
+# outro.paradoxbh.cloud {
+# 	reverse_proxy 127.0.0.1:8082
+# }
