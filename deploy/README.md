@@ -123,19 +123,21 @@ Os dois lados usam a mesma imagem `postgis/postgis:16-3.4`.
 
 ## 5. Atualizar
 
-O servidor é um clone do GitHub (`/opt/game-planner`). Atualizar = mandar para o GitHub e
-pedir para o servidor puxar. Do seu PC, na pasta do projeto:
+O servidor é um clone do GitHub (`/opt/game-planner`). Do seu PC, na pasta do projeto, com
+tudo commitado no `main`:
 
 ```powershell
-git push
-ssh gameplanner-vps /opt/game-planner/deploy/update.sh
+npm run deploy
 ```
 
-O `deploy/update.sh` baixa o `main`, reconstrói as imagens, reinicia e espera o backend
-responder. Banco, imagens e `.env` ficam intactos (moram em volumes e fora do Git).
-Se já estiver na versão mais nova ele não faz nada; `update.sh --force` reconstrói mesmo assim.
+Isso (`scripts/deploy-vps.js`) faz o `git push` do `main` e roda `deploy/update.sh` na VPS, que
+baixa o `main`, reconstrói as imagens, reinicia e espera o backend responder. Banco, imagens e
+`.env` ficam intactos (moram em volumes e fora do Git). Se o servidor já estiver na versão mais
+nova, nada é reconstruído; `npm run deploy -- --force` reconstrói mesmo assim.
 
-Só o que está **commitado e enviado** vai para o servidor. Alteração local sem push não sobe.
+Só o que está **commitado** vai para o servidor: o script avisa se há alteração sem commit e
+recusa rodar fora do `main`. Sem npm, o equivalente é
+`git push` e `ssh gameplanner-vps /opt/game-planner/deploy/update.sh`.
 
 O acesso `ssh gameplanner-vps` usa a chave `~/.ssh/gameplanner_vps` e o atalho em `~/.ssh/config`.
 Em outro computador (o de casa, por exemplo), é preciso levar os dois ou criar uma chave nova

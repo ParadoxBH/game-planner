@@ -10,7 +10,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "preview": "vite preview",
-    "deploy": "node scripts/deploy-disabled.js"
+    "deploy": "node scripts/deploy-vps.js"
   },
   "dependencies": {
     "@emotion/react": "^11.14.0",
