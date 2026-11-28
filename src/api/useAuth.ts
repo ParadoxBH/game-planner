@@ -63,6 +63,23 @@ export function useRegister() {
   });
 }
 
+/**
+ * Troca a senha da conta ativa. O backend derruba todas as sessões anteriores (outros aparelhos
+ * e abas) e devolve tokens novos: guardá-los mantém este navegador logado.
+ */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: async ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) => {
+      const username = session.getState().activeUsername;
+      const tokens = await authApi.changePassword(currentPassword, newPassword);
+      return { username, tokens };
+    },
+    onSuccess: ({ username, tokens }) => {
+      if (username) session.updateTokens(username, tokens);
+    },
+  });
+}
+
 export function useAccountActions() {
   const invalidateAll = useInvalidateAll();
 

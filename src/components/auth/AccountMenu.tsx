@@ -16,8 +16,9 @@ import {
   Typography,
   useTheme,
 } from "@mui/material";
-import { Build, Login, Logout, PersonAdd } from "@mui/icons-material";
+import { Build, Key, Login, Logout, PersonAdd } from "@mui/icons-material";
 import { AccountAvatar } from "./AccountAvatar";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { useAccountActions, useMe, useSession } from "../../api/useAuth";
 import { usePlatform } from "../../hooks/usePlatform";
 
@@ -36,6 +37,7 @@ export function AccountMenu() {
   const me = useMe();
   const { switchTo, signOut } = useAccountActions();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [changingPassword, setChangingPassword] = useState(false);
 
   const returnState = { from: location.pathname };
 
@@ -132,6 +134,18 @@ export function AccountMenu() {
 
   items.push(
     <MenuItem
+      key="change-password"
+      onClick={() => {
+        close();
+        setChangingPassword(true);
+      }}
+    >
+      <ListItemIcon>
+        <Key fontSize="small" />
+      </ListItemIcon>
+      <ListItemText primary="Trocar senha" />
+    </MenuItem>,
+    <MenuItem
       key="add-account"
       onClick={() => {
         close();
@@ -173,6 +187,7 @@ export function AccountMenu() {
       >
         {items}
       </Menu>
+      <ChangePasswordDialog open={changingPassword} onClose={() => setChangingPassword(false)} />
     </>
   );
 }

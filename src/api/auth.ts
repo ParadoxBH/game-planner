@@ -36,6 +36,14 @@ export const authApi = {
     });
   },
 
+  /** Troca a senha da conta ativa. Encerra as outras sessões e devolve tokens novos para esta. */
+  changePassword(currentPassword: string, newPassword: string) {
+    return apiRequest<TokenPair>("/auth/password", {
+      method: "POST",
+      body: { currentPassword, newPassword },
+    });
+  },
+
   me(signal?: AbortSignal) {
     return apiRequest<Me>("/auth/me", { signal });
   },
