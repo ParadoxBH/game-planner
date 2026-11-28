@@ -139,7 +139,6 @@ export function EventFormDialog({
         file: banner,
         mediaId: pickedBanner,
         usage: "banner",
-        wide: true,
         remove: bannerRemoved && event ? event.media.filter((m) => m.usage === "banner") : undefined,
       });
     }

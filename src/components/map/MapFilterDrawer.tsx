@@ -7,12 +7,9 @@ import {
   FormControlLabel,
   Divider,
   Button,
-  Chip,
   List,
-  ListItem,
   Slide,
   Paper,
-  Collapse,
   Tooltip,
   darken,
 } from "@mui/material";
@@ -455,7 +452,7 @@ export const MapFilterDrawer = ({
                   >
                     {hasChildren && (
                       <List dense disablePadding>
-                        {children.map(([category, categoryCount], childIndex) => {
+                        {children.map(([category, categoryCount]) => {
                           const key = locationCategoryKey(type, category);
                           return (
                             <MapFilterDrawerItem
