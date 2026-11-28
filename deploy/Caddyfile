@@ -4,7 +4,25 @@
 #
 #   sudo cp deploy/Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
 
+# Cabeçalhos de segurança, reaproveitáveis por qualquer site: import security_headers
+(security_headers) {
+	header {
+		# Só HTTPS por 1 ano (o navegador nem tenta HTTP).
+		Strict-Transport-Security "max-age=31536000"
+		# Não deixa o navegador "adivinhar" tipo de arquivo (upload virando script).
+		X-Content-Type-Options "nosniff"
+		# Ninguém embute o site num iframe (clickjacking).
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		# Não anuncia o servidor.
+		-Server
+		-Via
+	}
+}
+
 gameplanner.paradoxbh.cloud {
+	import security_headers
 	encode zstd gzip
 	# Upload de imagem de mapa vai até 40MB.
 	request_body {
