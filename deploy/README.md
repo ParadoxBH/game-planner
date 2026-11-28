@@ -123,10 +123,23 @@ Os dois lados usam a mesma imagem `postgis/postgis:16-3.4`.
 
 ## 5. Atualizar
 
-```bash
-cd /opt/game-planner && git pull
-cd backend && docker compose -f docker-compose.prod.yml up -d --build
+O servidor é um clone do GitHub (`/opt/game-planner`). Atualizar = mandar para o GitHub e
+pedir para o servidor puxar. Do seu PC, na pasta do projeto:
+
+```powershell
+git push
+ssh gameplanner-vps /opt/game-planner/deploy/update.sh
 ```
+
+O `deploy/update.sh` baixa o `main`, reconstrói as imagens, reinicia e espera o backend
+responder. Banco, imagens e `.env` ficam intactos (moram em volumes e fora do Git).
+Se já estiver na versão mais nova ele não faz nada; `update.sh --force` reconstrói mesmo assim.
+
+Só o que está **commitado e enviado** vai para o servidor. Alteração local sem push não sobe.
+
+O acesso `ssh gameplanner-vps` usa a chave `~/.ssh/gameplanner_vps` e o atalho em `~/.ssh/config`.
+Em outro computador (o de casa, por exemplo), é preciso levar os dois ou criar uma chave nova
+e adicioná-la ao `/root/.ssh/authorized_keys` do servidor.
 
 ## 6. Outro projeto no mesmo domínio
 
