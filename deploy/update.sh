@@ -23,7 +23,9 @@ fi
 
 echo "==> Configuração do servidor (Caddy da borda, timer de backup)"
 if ! cmp -s deploy/Caddyfile /etc/caddy/Caddyfile; then
-  caddy validate --config deploy/Caddyfile --adapter caddyfile >/dev/null
+  if ! out=$(caddy validate --config deploy/Caddyfile --adapter caddyfile 2>&1); then
+    echo "    ERRO: deploy/Caddyfile inválido, nada foi aplicado:"; echo "$out" | tail -5; exit 1
+  fi
   cp deploy/Caddyfile /etc/caddy/Caddyfile
   systemctl reload caddy
   echo "    Caddyfile atualizado."
