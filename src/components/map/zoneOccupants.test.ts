@@ -95,6 +95,18 @@ describe("zoneOccupants", () => {
     expect(markers[0].groups[0].occupants).toHaveLength(2);
   });
 
+  it("tira os ocupantes escondidos pelo filtro antes de agrupar", () => {
+    const rules = [
+      rule("r", [occupant("carpa", ["peixe"]), occupant("tilapia", ["peixe"])], { location: "lago_a" }),
+      rule("s", [occupant("bagre", ["peixe"])], { location: "rio_a" }),
+    ];
+    const keyOf = (o: MarkerOccupant) => primaryCategory(o, primary);
+    const markers = zoneMarkers(rules, locations, keyOf, (o) => o.extId === "carpa");
+    // Sobra só a carpa no lago: vira marcador de um ocupante, sem contagem de grupo; o rio some.
+    expect(markers.map((m) => m.location.extId)).toEqual(["lago_a"]);
+    expect(markers[0].groups).toEqual([expect.objectContaining({ category: null, occupants: [expect.objectContaining({ occupant: expect.objectContaining({ extId: "carpa" }) })] })]);
+  });
+
   it("espalha os marcadores centrados, em linhas", () => {
     expect(clusterOffsets(1, 32)).toEqual([[0, 0]]);
     expect(clusterOffsets(2, 32)).toEqual([[-18, 0], [18, 0]]);

@@ -1,7 +1,15 @@
-import { Paper, Stack, IconButton, Tooltip, Box, Typography, Fade } from "@mui/material";
+import {
+  Paper,
+  Stack,
+  IconButton,
+  Tooltip,
+  Typography,
+  Fade,
+} from "@mui/material";
 import { useState } from "react";
 import WbSunnyIcon from "@mui/icons-material/WbSunny";
 import CloseIcon from "@mui/icons-material/Close";
+import ClearIcon from "@mui/icons-material/FilterAltOff";
 import type { EventDocument } from "../../api/content";
 import { currentMedia } from "../../api/references";
 import { usePlatform } from "../../hooks/usePlatform";
@@ -15,7 +23,12 @@ interface MapWeatherPanelProps {
 }
 
 /** Climas do mapa: cada um é um evento que liga ou desliga no filtro de eventos ativos. */
-export const MapWeatherPanel = ({ availableWeathers, activeWeatherIds, onToggleWeather, onClearWeathers }: MapWeatherPanelProps) => {
+export const MapWeatherPanel = ({
+  availableWeathers,
+  activeWeatherIds,
+  onToggleWeather,
+  onClearWeathers,
+}: MapWeatherPanelProps) => {
   const { isMobile } = usePlatform();
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -24,7 +37,11 @@ export const MapWeatherPanel = ({ availableWeathers, activeWeatherIds, onToggleW
   const isClear = activeWeatherIds.length === 0;
 
   if (isMobile && !isExpanded) {
-    const activeWeather = availableWeathers.find((weather) => activeWeatherIds.includes(weather.extId));
+    // Só um clima ligado: o botão recolhido mostra o ícone dele; nenhum ou vários, o sol padrão.
+    const activeWeather =
+      activeWeatherIds.length === 1
+        ? availableWeathers.find((weather) => weather.extId === activeWeatherIds[0])
+        : undefined;
     return (
       <Paper
         elevation={4}
@@ -42,11 +59,19 @@ export const MapWeatherPanel = ({ availableWeathers, activeWeatherIds, onToggleW
           justifyContent: "center",
         }}
       >
-        <IconButton onClick={() => setIsExpanded(true)} sx={{ width: 40, height: 40 }}>
+        <IconButton
+          onClick={() => setIsExpanded(true)}
+          sx={{ width: 40, height: 40 }}
+        >
           {isClear || !activeWeather ? (
             <WbSunnyIcon sx={{ color: "primary.main" }} />
           ) : (
-            <ContentIcon mediaId={currentMedia(activeWeather.media, "icon")} kind="event" alt={activeWeather.name} size={24} />
+            <ContentIcon
+              mediaId={currentMedia(activeWeather.media, "icon")}
+              kind="event"
+              alt={activeWeather.name}
+              size={24}
+            />
           )}
         </IconButton>
       </Paper>
@@ -70,7 +95,14 @@ export const MapWeatherPanel = ({ availableWeathers, activeWeatherIds, onToggleW
           position: "relative",
         }}
       >
-        <Stack direction={"row"} justifyContent={isMobile ? "space-between" : "center"} alignItems="center">
+        <Stack
+          direction={"row"}
+          justifyContent={"space-between"}
+          alignItems="center"
+          sx={{
+            height: 28,
+          }}
+        >
           <Typography
             variant="caption"
             sx={{
@@ -86,34 +118,26 @@ export const MapWeatherPanel = ({ availableWeathers, activeWeatherIds, onToggleW
           >
             Climas
           </Typography>
-          {isMobile && (
-            <IconButton size="small" onClick={() => setIsExpanded(false)} sx={{ p: 0 }}>
-              <CloseIcon sx={{ fontSize: 16 }} />
-            </IconButton>
-          )}
+          <Stack alignItems={"center"} spacing={1} direction={"row"}>
+            {!isClear && (
+              <Tooltip title="Limpar climas">
+                <IconButton onClick={onClearWeathers} size="small">
+                  <ClearIcon color="error" sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
+            {isMobile && (
+              <IconButton
+                size="small"
+                onClick={() => setIsExpanded(false)}
+                sx={{ p: 0 }}
+              >
+                <CloseIcon sx={{ fontSize: 16 }} />
+              </IconButton>
+            )}
+          </Stack>
         </Stack>
         <Stack direction="row" spacing={0.5}>
-          <Tooltip title="Limpar climas">
-            <IconButton
-              onClick={onClearWeathers}
-              size="small"
-              sx={{
-                width: 34,
-                height: 34,
-                position: "relative",
-                bgcolor: isClear ? "rgba(255, 255, 255, 0.15)" : "transparent",
-                border: 1,
-                borderColor: isClear ? "primary.main" : "transparent",
-                borderRadius: 1.5,
-                transition: "all 0.2s",
-                "&:hover": { bgcolor: "rgba(255, 255, 255, 0.2)", transform: "translateY(-1px)" },
-              }}
-            >
-              <Box sx={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: isClear ? 1 : 0.6 }}>
-                ☀️
-              </Box>
-            </IconButton>
-          </Tooltip>
           {availableWeathers.map((weather) => {
             const isActive = activeWeatherIds.includes(weather.extId);
             return (
@@ -124,17 +148,27 @@ export const MapWeatherPanel = ({ availableWeathers, activeWeatherIds, onToggleW
                   sx={{
                     width: 34,
                     height: 34,
-                    bgcolor: isActive ? "rgba(255, 255, 255, 0.15)" : "transparent",
+                    bgcolor: isActive
+                      ? "rgba(255, 255, 255, 0.15)"
+                      : "transparent",
                     border: 1,
                     borderColor: isActive ? "primary.main" : "transparent",
                     borderRadius: 1.5,
                     transition: "all 0.2s",
                     opacity: isActive ? 1 : 0.6,
                     filter: isActive ? "none" : "grayscale(50%)",
-                    "&:hover": { bgcolor: "rgba(255, 255, 255, 0.2)", transform: "translateY(-1px)" },
+                    "&:hover": {
+                      bgcolor: "rgba(255, 255, 255, 0.2)",
+                      transform: "translateY(-1px)",
+                    },
                   }}
                 >
-                  <ContentIcon mediaId={currentMedia(weather.media, "icon")} kind="event" alt={weather.name} size={20} />
+                  <ContentIcon
+                    mediaId={currentMedia(weather.media, "icon")}
+                    kind="event"
+                    alt={weather.name}
+                    size={20}
+                  />
                 </IconButton>
               </Tooltip>
             );

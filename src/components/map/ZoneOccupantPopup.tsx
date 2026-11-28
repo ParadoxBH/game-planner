@@ -21,6 +21,8 @@ interface ZoneOccupantPopupProps {
   categoryName: string | null;
   /** Clima escolhido no painel do mapa; nulo é desconhecido (não esmaece ninguém). */
   weather: string | null;
+  /** Período ligado no painel de horário; vira a escolha inicial do popup. */
+  timeOfDay?: TimeOfDay | null;
   references: ReferenceIndex;
   onExpand: (type: "item" | "entity", id: string) => void;
 }
@@ -34,8 +36,8 @@ function conditionsOf(entry: ZoneOccupant) {
  * O que nasce numa zona: um ocupante ou o grupo de uma categoria principal. Quem não casa com o clima
  * do painel e o período escolhido aqui fica esmaecido, mas continua na lista.
  */
-export function ZoneOccupantPopup({ zoneName, group, categoryName, weather, references, onExpand }: ZoneOccupantPopupProps) {
-  const [period, setPeriod] = useState<TimeOfDay | null>(null);
+export function ZoneOccupantPopup({ zoneName, group, categoryName, weather, timeOfDay = null, references, onExpand }: ZoneOccupantPopupProps) {
+  const [period, setPeriod] = useState<TimeOfDay | null>(timeOfDay);
   const hasPeriods = useMemo(
     () => group.occupants.some((entry) => conditionsOf(entry).some((condition) => condition.type === "time_of_day")),
     [group],

@@ -97,6 +97,7 @@ import { MapInfoOverlay } from "./MapInfoOverlay";
 import { MapSpawnPopup } from "./MapSpawnPopup";
 import { MapToolbox } from "./MapToolbox";
 import { MapWeatherPanel } from "./MapWeatherPanel";
+import { MapTimeOfDayPanel } from "./MapTimeOfDayPanel";
 import { createMapCRS, leafletBounds, mapImageUrl, type LatLngBounds } from "./mapGeometry";
 import markerTemplate from "./marker-icon.html?raw";
 import { MapContentDialog, type DrawnGeometry, type EditingContent } from "./MapContentDialog";
@@ -104,6 +105,7 @@ import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./S
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
 import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
+import { matchesConditions, type TimeOfDay } from "../../domain/spawn/conditions";
 import { ZoneContentsPanel } from "./ZoneContentsPanel";
 import { clusterOffsets, primaryCategory, zoneMarkers } from "./zoneOccupants";
 import { MapLayoutTree, type LayoutFilter } from "./MapLayoutTree";
@@ -437,6 +439,8 @@ export const MapView = () => {
   // Aonde o mapa vai depois de seguir um atalho; `at` distingue dois pedidos para o mesmo lugar.
   const [focus, setFocus] = useState<{ mapId: string; x: number; y: number; at: number } | null>(null);
   const [visibleTypes, setVisibleTypes] = useState<string[]>([]);
+  // Períodos ligados no painel de horário; nenhum é "qualquer hora".
+  const [activeTimes, setActiveTimes] = useState<TimeOfDay[]>([]);
   const [visibleLocationCategories, setVisibleLocationCategories] = useState<string[]>([]);
   const [visibleCategories, setVisibleCategories] = useState<string[]>([]);
   const [visibleEntities, setVisibleEntities] = useState<string[]>([]);
@@ -934,24 +938,54 @@ export const MapView = () => {
     if (active) return active;
     return mapWeathers.includes("sunny") ? "sunny" : null;
   }, [selectedMap, activeEventIds]);
-  const occupiedZones = useMemo(
-    () =>
-      zoneMarkers(zoneRules, locationList, groupKeyOf),
-    [zoneRules, locationList, groupKeyOf],
+  // O mesmo filtro dos marcadores com posição, ocupante a ocupante: o grupo da zona só junta o que está ligado.
+  const zoneOccupantVisible = useMemo(() => {
+    if (urlFiltered) return () => true;
+    if (!visibleTypes.includes(SPAWN_TYPE)) return () => false;
+    const entities = new Set(visibleEntities);
+    const categories = new Set(visibleCategories);
+    return (occupant: MapMarker["occupants"][number]) =>
+      entities.has(occupant.extId) && (layoutFilter !== null || categories.has(occupantCategory(occupant)));
+  }, [urlFiltered, visibleTypes, visibleEntities, visibleCategories, layoutFilter]);
+  // Climas ligados no painel. Com algum ligado, a regra de zona que pede outro clima sai do mapa (a de
+  // ponto fixo já some pelo evento); sem nenhum, nada é escondido por clima, só esmaecido no popup.
+  const activeWeathers = useMemo(() => {
+    const weatherIds = new Set(
+      (events.data?.content ?? [])
+        .filter((event) => (selectedMap?.weathers.length ? selectedMap.weathers.includes(event.extId) : event.eventType === "clima"))
+        .map((event) => event.extId),
+    );
+    return activeEventIds.filter((id) => weatherIds.has(id));
+  }, [events.data, selectedMap, activeEventIds]);
+  // O painel de horário só aparece quando alguma regra de zona depende do período.
+  const hasTimeRules = useMemo(
+    () => zoneRules.some((spawnRule) => (spawnRule.conditions ?? []).some((condition) => condition.type === "time_of_day")),
+    [zoneRules],
   );
+  // Clima e horário juntos: a regra fica se casa (ou não se sabe) com alguma combinação dos ligados; painel
+  // sem nada ligado não decide aquele tipo.
+  const conditionZoneRules = useMemo(() => {
+    if (urlFiltered || (activeWeathers.length === 0 && activeTimes.length === 0)) return zoneRules;
+    const weathers: (string | null)[] = activeWeathers.length > 0 ? activeWeathers : [null];
+    const times: (TimeOfDay | null)[] = activeTimes.length > 0 ? activeTimes : [null];
+    return zoneRules.filter((spawnRule) => {
+      const conditions = (spawnRule.conditions ?? []).filter((condition) => condition.type === "weather" || condition.type === "time_of_day");
+      if (conditions.length === 0) return true;
+      return weathers.some((weather) => times.some((timeOfDay) => matchesConditions({ weather, timeOfDay }, conditions) !== "fail"));
+    });
+  }, [zoneRules, activeWeathers, activeTimes, urlFiltered]);
+  const occupiedZones = useMemo(
+    () => zoneMarkers(conditionZoneRules, locationList, groupKeyOf, zoneOccupantVisible),
+    [conditionZoneRules, locationList, groupKeyOf, zoneOccupantVisible],
+  );
+  // Um período só ligado já vem escolhido no popup da zona.
+  const zoneTimeOfDay = activeTimes.length === 1 ? activeTimes[0] : null;
 
   const zoneElements = useMemo(
     () =>
       occupiedZones.flatMap((zone) => {
         const zoneName = zone.location.name ?? zone.location.extId;
-        const groups = zone.groups.filter((group) => {
-          if (urlFiltered) return true;
-          if (!visibleTypes.includes(SPAWN_TYPE)) return false;
-          return group.occupants.some(
-            ({ occupant }) => visibleEntities.includes(occupant.extId) && (layoutFilter !== null || visibleCategories.includes(occupantCategory(occupant))),
-          );
-        });
-        if (groups.length === 0) return [];
+        const groups = zone.groups;
         const offsets = clusterOffsets(groups.length, ZONE_MARKER_SIZE);
         const [x, y] = zone.anchor;
         const elements: React.ReactNode[] = [];
@@ -999,6 +1033,7 @@ export const MapView = () => {
                   group={group}
                   categoryName={group.category ? (layoutFilter ? groupNode?.label : categoryNames.get(group.category)) ?? null : null}
                   weather={zoneWeather}
+                  timeOfDay={zoneTimeOfDay}
                   references={zoneReferences}
                   onExpand={(type, id) => pushNavigation({ type, id })}
                 />
@@ -1011,15 +1046,13 @@ export const MapView = () => {
     [
       occupiedZones,
       urlFiltered,
-      visibleTypes,
-      visibleEntities,
-      visibleCategories,
       toLatLng,
       theme,
       categoryIcons,
       activeTool,
       categoryNames,
       zoneWeather,
+      zoneTimeOfDay,
       zoneReferences,
       pushNavigation,
       layoutFilter,
@@ -1496,6 +1529,15 @@ export const MapView = () => {
             onToggleWeather={toggleEvent}
             onClearWeathers={() => activeWeatherIds.forEach((id) => toggleEvent(id))}
           />
+          {hasTimeRules && (
+            <MapTimeOfDayPanel
+              activeTimes={activeTimes}
+              onToggleTime={(time) =>
+                setActiveTimes((times) => (times.includes(time) ? times.filter((each) => each !== time) : [...times, time]))
+              }
+              onClearTimes={() => setActiveTimes([])}
+            />
+          )}
 
           <Box sx={{ position: "relative" }}>
             {isBoundBoxEditorOpen && (

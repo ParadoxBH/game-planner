@@ -164,15 +164,19 @@ export function zoneAnchor(location: LocationDocument): [number, number] | null 
   return interiorPoint(parseWKTAreas(location.area));
 }
 
-/** Tudo junto: as zonas com ocupantes, o ponto de cada uma e os marcadores já agrupados. */
+/**
+ * Tudo junto: as zonas com ocupantes, o ponto de cada uma e os marcadores já agrupados. `isVisible` (o filtro
+ * do mapa) tira os ocupantes escondidos antes de agrupar: o grupo mostra só o que está ligado.
+ */
 export function zoneMarkers(
   rules: SpawnRule[],
   locations: LocationDocument[],
   keyOf: GroupKeyOf,
+  isVisible: (occupant: MarkerOccupant) => boolean = () => true,
 ): ZoneMarkers[] {
   const occupants = occupantsByZone(rules, locations);
   return locations.flatMap((location) => {
-    const entries = occupants.get(location.extId);
+    const entries = occupants.get(location.extId)?.filter((entry) => isVisible(entry.occupant));
     if (!entries || entries.length === 0) return [];
     const anchor = zoneAnchor(location);
     if (!anchor) return [];
