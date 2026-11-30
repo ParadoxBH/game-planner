@@ -38,6 +38,7 @@ import {
   allDishes,
   decimalConditions,
   effectValue,
+  isPermanent,
   RARITY_MULTIPLIER,
   scoreDishes,
   toIngredient,
@@ -66,18 +67,38 @@ function formatDuration(seconds: number | null): string | null {
   return `${seconds} s`;
 }
 
-/** "N% de dano" com o valor no lugar do N; sem definição, o código do efeito. */
+/**
+ * Tipo do efeito, para separar os que o jogo escreve igual: "vida máxima" existe temporária, permanente e como
+ * bônus únicos de comida rara (Coração da Hidra do Vazio, Náutilo Estelar...), que usam o mesmo texto.
+ */
+function permanenceSuffix(condition: string): string {
+  if (condition.endsWith("_buff")) return "permanente, efeito único";
+  if (isPermanent(condition)) return "permanente";
+  return "";
+}
+
+/** "N% de dano" com o valor no lugar do N; permanentes ganham a marca, como no jogo. */
 function effectText(effect: CookingEffect, definitions: Map<string, AttributeDefinition>): string {
   const label = definitions.get(`cooked_${effect.condition}`)?.label ?? definitions.get(`eat_${effect.condition}`)?.label;
   const number = effect.value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
   const value = effect.value > 0 ? `+${number}` : number;
-  if (!label) return `${effect.condition}: ${value}`;
-  return label.includes("N") ? label.replace("N", value) : `${label}: ${value}`;
+  const suffix = permanenceSuffix(effect.condition);
+  const text = !label ? `${effect.condition}: ${value}` : label.includes("N") ? label.replace("N", value) : `${label}: ${value}`;
+  return suffix ? `${text} (${suffix})` : text;
 }
 
+/**
+ * Nome do bônus no filtro: o texto sem o valor, mantendo o "%" (proteção e proteção % são efeitos diferentes) e a
+ * marca de permanente.
+ */
 function conditionLabel(condition: string, definitions: Map<string, AttributeDefinition>): string {
   const label = definitions.get(`cooked_${condition}`)?.label;
-  return label ? label.replace(/^\+?N%?\s*(de\s+)?/i, "").replace(/\bN\b/, "").trim() || label : condition;
+  if (!label) return condition;
+  const percent = /N%/.test(label);
+  let name = label.replace(/^[+-]?N%?\s*(de\s+)?/i, "").replace(/\bN%?(?=\s|$)/, "").trim() || label;
+  if (percent) name += " (%)";
+  const suffix = permanenceSuffix(condition);
+  return suffix ? `${name} (${suffix})` : name;
 }
 
 /**
@@ -117,11 +138,32 @@ export function CookingCalculator() {
   );
   const ownedSet = useMemo(() => new Set(owned), [owned]);
 
-  const effectOptions = useMemo(() => {
-    const all = new Set<string>();
-    ingredients.forEach((ingredient) => ingredient.effects.forEach((effect) => all.add(effect.condition)));
-    return [...all].filter((c) => !BASIC_EFFECTS.has(c)).sort((a, b) => conditionLabel(a, definitions).localeCompare(conditionLabel(b, definitions)));
+  // Nome de cada bônus no filtro. Se dois efeitos ainda saem com o mesmo nome (os bônus únicos de vida máxima),
+  // entra o ingrediente que dá cada um.
+  const optionLabels = useMemo(() => {
+    const sources = new Map<string, string[]>();
+    for (const ingredient of ingredients)
+      for (const effect of ingredient.effects) {
+        if (BASIC_EFFECTS.has(effect.condition)) continue;
+        const list = sources.get(effect.condition) ?? [];
+        list.push(ingredient.item.name);
+        sources.set(effect.condition, list);
+      }
+    const base = new Map([...sources.keys()].map((condition) => [condition, conditionLabel(condition, definitions)]));
+    const repeated = new Map<string, number>();
+    base.forEach((label) => repeated.set(label, (repeated.get(label) ?? 0) + 1));
+    return new Map(
+      [...base].map(([condition, label]) => [
+        condition,
+        (repeated.get(label) ?? 0) > 1 ? `${label} — ${(sources.get(condition) ?? []).slice(0, 2).join(", ")}` : label,
+      ]),
+    );
   }, [ingredients, definitions]);
+
+  const effectOptions = useMemo(
+    () => [...optionLabels.keys()].sort((a, b) => optionLabels.get(a)!.localeCompare(optionLabels.get(b)!)),
+    [optionLabels],
+  );
 
   // Calculado sobre todos os ingredientes: não muda quando o filtro "só os meus" esconde alguns.
   const decimal = useMemo(() => decimalConditions(ingredients), [ingredients]);
@@ -192,7 +234,7 @@ export function CookingCalculator() {
             setShown(PAGE);
           }}
           effectOptions={effectOptions}
-          definitions={definitions}
+          optionLabels={optionLabels}
           onClear={() => {
             setSearch("");
             setWanted([]);
@@ -393,12 +435,12 @@ interface CookingFilterProps {
   wanted: string[];
   onWanted: (value: string[]) => void;
   effectOptions: string[];
-  definitions: Map<string, AttributeDefinition>;
+  optionLabels: Map<string, string>;
   onClear: () => void;
 }
 
 /** Botão de filtro do cabeçalho, igual ao das listagens: abre a busca por ingrediente/prato e os bônus de interesse. */
-function CookingFilter({ count, search, onSearch, wanted, onWanted, effectOptions, definitions, onClear }: CookingFilterProps) {
+function CookingFilter({ count, search, onSearch, wanted, onWanted, effectOptions, optionLabels, onClear }: CookingFilterProps) {
   const theme = useTheme();
   const { borderRadius: dtRadius } = theme.designTokens;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -471,7 +513,7 @@ function CookingFilter({ count, search, onSearch, wanted, onWanted, effectOption
             options={effectOptions}
             value={wanted}
             onChange={(_, value) => onWanted(value)}
-            getOptionLabel={(condition) => conditionLabel(condition, definitions)}
+            getOptionLabel={(condition) => optionLabels.get(condition) ?? condition}
             renderInput={(params) => (
               <TextField {...params} label="Bônus de interesse" placeholder="Ex.: dano corpo a corpo, vida máxima..." size="small" />
             )}
