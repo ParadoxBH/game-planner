@@ -1,17 +1,21 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import {
+  alpha,
   Alert,
   Autocomplete,
+  Badge,
   Box,
   Button,
   Chip,
   CircularProgress,
-  Collapse,
   FormControlLabel,
+  IconButton,
+  InputAdornment,
   LinearProgress,
   Link,
   Paper,
+  Popover,
   Stack,
   Switch,
   TextField,
@@ -19,14 +23,16 @@ import {
   ToggleButtonGroup,
   Tooltip,
   Typography,
+  useTheme,
 } from "@mui/material";
-import { ExpandLess, ExpandMore } from "@mui/icons-material";
+import { FilterList, Search } from "@mui/icons-material";
 import { MAX_PAGE_SIZE, type AttributeDefinition, type ItemDocument } from "../../../api/content";
 import { and, rule } from "../../../api/query";
 import { contentRoute } from "../../../api/references";
 import { useAttributeDefinitions, useContentList } from "../../../api/useContent";
 import { useStoredState } from "../../../hooks/useCollectedMembers";
 import { ContentIcon } from "../../common/ContentIcon";
+import { MENU_PAPER_SX } from "../../common/menuPaper";
 import { StyledContainer } from "../../common/StyledContainer";
 import {
   allDishes,
@@ -86,7 +92,6 @@ export function CookingCalculator() {
   const [onlyOwned, setOnlyOwned] = useStoredState<boolean>(`cooking:${gameId}:onlyOwned`, false);
   const [rarity, setRarity] = useState<DishRarity>("common");
   const [search, setSearch] = useState("");
-  const [inventoryOpen, setInventoryOpen] = useState(true);
   const [shown, setShown] = useState(PAGE);
 
   const ingredientItems = useContentList<ItemDocument>(gameId, "items", {
@@ -167,126 +172,152 @@ export function CookingCalculator() {
   const loading = ingredientItems.isLoading || foodItems.isLoading;
   const maxScore = wanted.length;
 
+  const filterCount = wanted.length + (search.trim() ? 1 : 0);
+
   return (
     <StyledContainer
       title="Panela: receitas e bônus"
       label="Todas as combinações de dois ingredientes, com o prato e os bônus calculados pela fórmula do jogo."
+      searchEnd={
+        <CookingFilter
+          count={filterCount}
+          search={search}
+          onSearch={(value) => {
+            setSearch(value);
+            setShown(PAGE);
+          }}
+          wanted={wanted}
+          onWanted={(value) => {
+            setWanted(value);
+            setShown(PAGE);
+          }}
+          effectOptions={effectOptions}
+          definitions={definitions}
+          onClear={() => {
+            setSearch("");
+            setWanted([]);
+            setShown(PAGE);
+          }}
+        />
+      }
     >
-      <Stack spacing={2}>
-        {loading && <CircularProgress sx={{ alignSelf: "center" }} />}
-        {!loading && ingredients.length === 0 && (
-          <Alert severity="info">Nenhum ingrediente com dados de culinária neste jogo. Envie os dados pelo minerador do Core Keeper.</Alert>
-        )}
+      {loading && <CircularProgress sx={{ alignSelf: "center" }} />}
+      {!loading && ingredients.length === 0 && (
+        <Alert severity="info">Nenhum ingrediente com dados de culinária neste jogo. Envie os dados pelo minerador do Core Keeper.</Alert>
+      )}
 
-        {ingredients.length > 0 && (
-          <>
-            <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Stack spacing={1.5}>
-                <Autocomplete
-                  multiple
-                  options={effectOptions}
-                  value={wanted}
-                  onChange={(_, value) => {
-                    setWanted(value);
-                    setShown(PAGE);
-                  }}
-                  getOptionLabel={(condition) => conditionLabel(condition, definitions)}
-                  renderInput={(params) => (
-                    <TextField {...params} label="Bônus de interesse" placeholder="Ex.: dano corpo a corpo, vida máxima..." size="small" />
-                  )}
-                />
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }}>
-                  <TextField
-                    size="small"
-                    label="Buscar ingrediente ou prato"
-                    value={search}
-                    onChange={(event) => {
-                      setSearch(event.target.value);
-                      setShown(PAGE);
-                    }}
-                    sx={{ flex: 1 }}
-                  />
-                  <Tooltip title="Raridade do prato: rara multiplica os bônus por 1,25 e épica por 1,5 (permanentes não mudam).">
-                    <ToggleButtonGroup size="small" exclusive value={rarity} onChange={(_, value) => value && setRarity(value)}>
-                      {(Object.keys(RARITY_MULTIPLIER) as DishRarity[]).map((r) => (
-                        <ToggleButton key={r} value={r}>
-                          {RARITY_LABELS[r]}
-                        </ToggleButton>
-                      ))}
-                    </ToggleButtonGroup>
-                  </Tooltip>
-                  <FormControlLabel
-                    control={<Switch checked={onlyOwned} onChange={(event) => setOnlyOwned(event.target.checked)} />}
-                    label={`Só com os meus (${owned.length})`}
-                  />
-                </Stack>
-              </Stack>
-            </Paper>
-
-            <Paper variant="outlined" sx={{ p: 1.5 }}>
-              <Stack direction="row" alignItems="center" spacing={1} useFlexGap flexWrap="wrap">
-                <Button size="small" onClick={() => setInventoryOpen((open) => !open)} endIcon={inventoryOpen ? <ExpandLess /> : <ExpandMore />}>
-                  Meus ingredientes ({owned.length} de {ingredients.length})
-                </Button>
-                <Box flex={1} minWidth={0} />
-                <Button size="small" onClick={() => setOwned(ingredients.map((i) => i.item.extId))}>
-                  Marcar todos
-                </Button>
-                <Button size="small" color="inherit" onClick={() => setOwned([])}>
-                  Limpar
-                </Button>
-              </Stack>
-              <Collapse in={inventoryOpen}>
-                <Typography variant="caption" color="text.secondary" component="p" textAlign="left">
-                  Clique nos ingredientes que você tem no jogo. Fica salvo neste navegador.
-                </Typography>
-                {byType.map(([type, list]) => (
-                  <Box key={type} mt={1} textAlign="left">
+      {ingredients.length > 0 && (
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: { xs: "column", md: "row" },
+            gap: 2,
+            overflow: "hidden",
+          }}
+        >
+          {/* Inventário: largura fixa (500 px, no máximo metade), rolagem só na lista. */}
+          <Pane
+            sx={{ width: { md: "min(500px, 50%)" }, flexShrink: 0, flex: { xs: 1, md: "none" } }}
+            title="Inventário"
+            subtitle={`${owned.length} de ${ingredients.length}`}
+            action={
+              <FormControlLabel
+                sx={{ mr: 0 }}
+                control={<Switch size="small" checked={onlyOwned} onChange={(event) => setOnlyOwned(event.target.checked)} />}
+                label={<Typography variant="body2">Usar somente inventário</Typography>}
+              />
+            }
+          >
+            <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mb: 0.5 }}>
+              <Button size="small" onClick={() => setOwned(ingredients.map((i) => i.item.extId))}>
+                Marcar todos
+              </Button>
+              <Button size="small" color="inherit" onClick={() => setOwned([])}>
+                Limpar
+              </Button>
+            </Stack>
+            {byType.map(([type, list]) => {
+              const ownedInType = list.filter((ingredient) => ownedSet.has(ingredient.item.extId)).length;
+              const allOwned = ownedInType === list.length;
+              const ids = list.map((ingredient) => ingredient.item.extId);
+              return (
+                <Box key={type} sx={{ mb: 1.5, textAlign: "left" }}>
+                  <Stack direction="row" alignItems="center" justifyContent="space-between">
                     <Typography variant="overline" color="text.secondary">
-                      {TYPE_LABELS[type] ?? type}
+                      {TYPE_LABELS[type] ?? type} ({ownedInType}/{list.length})
                     </Typography>
-                    <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                      {list.map((ingredient) => {
-                        const has = ownedSet.has(ingredient.item.extId);
-                        return (
-                          <Tooltip key={ingredient.item.extId} title={`${ingredient.item.name}${ingredient.alwaysPrimary ? " (dourado: sempre primário)" : ""}`}>
-                            <Box
-                              component="button"
-                              type="button"
-                              onClick={() => toggleOwned(ingredient.item.extId)}
-                              aria-pressed={has}
-                              aria-label={ingredient.item.name}
-                              sx={{
-                                p: 0.5,
-                                lineHeight: 0,
-                                cursor: "pointer",
-                                borderRadius: 1,
-                                border: "2px solid",
-                                borderColor: has ? "success.main" : "divider",
-                                bgcolor: has ? "action.selected" : "transparent",
-                                opacity: has ? 1 : 0.45,
-                                transition: "opacity 0.15s",
-                                "&:hover": { opacity: 1 },
-                              }}
-                            >
-                              <ContentIcon mediaId={iconOf(ingredient.item)} alt={ingredient.item.name} size={36} />
-                            </Box>
-                          </Tooltip>
-                        );
-                      })}
-                    </Box>
+                    <Button
+                      size="small"
+                      color="inherit"
+                      sx={{ textTransform: "none", color: "text.secondary" }}
+                      onClick={() =>
+                        setOwned((previous) =>
+                          allOwned ? previous.filter((id) => !ids.includes(id)) : [...new Set([...previous, ...ids])],
+                        )
+                      }
+                    >
+                      {allOwned ? "Desmarcar" : "Marcar"} {(TYPE_LABELS[type] ?? type).toLowerCase()}
+                    </Button>
+                  </Stack>
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                    {list.map((ingredient) => {
+                      const has = ownedSet.has(ingredient.item.extId);
+                      return (
+                        <Tooltip key={ingredient.item.extId} title={`${ingredient.item.name}${ingredient.alwaysPrimary ? " (dourado: sempre primário)" : ""}`}>
+                          <Box
+                            component="button"
+                            type="button"
+                            onClick={() => toggleOwned(ingredient.item.extId)}
+                            aria-pressed={has}
+                            aria-label={ingredient.item.name}
+                            sx={{
+                              p: 0.5,
+                              lineHeight: 0,
+                              cursor: "pointer",
+                              borderRadius: 1,
+                              border: "2px solid",
+                              borderColor: has ? "success.main" : "divider",
+                              bgcolor: has ? "action.selected" : "transparent",
+                              opacity: has ? 1 : 0.45,
+                              transition: "opacity 0.15s",
+                              "&:hover": { opacity: 1 },
+                            }}
+                          >
+                            <ContentIcon mediaId={iconOf(ingredient.item)} alt={ingredient.item.name} size={36} />
+                          </Box>
+                        </Tooltip>
+                      );
+                    })}
                   </Box>
-                ))}
-              </Collapse>
-            </Paper>
+                </Box>
+              );
+            })}
+          </Pane>
 
-            <Typography variant="body2" color="text.secondary" textAlign="left">
-              {ranked.length} combinações
-              {wanted.length > 0 && " com algum dos bônus escolhidos, da melhor para a pior"}
-              {onlyOwned && " usando só os seus ingredientes"}.
-            </Typography>
-            {onlyOwned && owned.length === 0 && <Alert severity="info">Marque em "Meus ingredientes" o que você tem.</Alert>}
-
+          {/* Receitas: o resto da largura, rolagem só na lista. */}
+          <Pane
+            sx={{ flex: 1, minWidth: 0 }}
+            title="Receitas"
+            subtitle={`${ranked.length} combinações${wanted.length > 0 ? ", da melhor para a pior" : ""}`}
+            action={
+              <Tooltip title="Raridade do prato: rara multiplica os bônus por 1,25 e épica por 1,5 (permanentes não mudam).">
+                <ToggleButtonGroup size="small" exclusive value={rarity} onChange={(_, value) => value && setRarity(value)}>
+                  {(Object.keys(RARITY_MULTIPLIER) as DishRarity[]).map((r) => (
+                    <ToggleButton key={r} value={r}>
+                      {RARITY_LABELS[r]}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+              </Tooltip>
+            }
+          >
+            {onlyOwned && owned.length === 0 && (
+              <Alert severity="info" sx={{ mb: 1 }}>
+                Marque no inventário os ingredientes que você tem.
+              </Alert>
+            )}
             <Stack spacing={1}>
               {ranked.slice(0, shown).map(({ dish, score }) => (
                 <DishCard
@@ -302,14 +333,155 @@ export function CookingCalculator() {
               ))}
             </Stack>
             {ranked.length > shown && (
-              <Button onClick={() => setShown((n) => n + PAGE)} sx={{ alignSelf: "center" }}>
-                Mostrar mais ({ranked.length - shown} restantes)
-              </Button>
+              <Box textAlign="center" mt={1}>
+                <Button onClick={() => setShown((n) => n + PAGE)}>Mostrar mais ({ranked.length - shown} restantes)</Button>
+              </Box>
             )}
-          </>
-        )}
-      </Stack>
+          </Pane>
+        </Box>
+      )}
     </StyledContainer>
+  );
+}
+
+/** Painel com cabeçalho fixo (título à esquerda, ação à direita) e conteúdo com rolagem própria. */
+function Pane({
+  title,
+  subtitle,
+  action,
+  children,
+  sx,
+}: {
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  sx?: object;
+}) {
+  return (
+    <Paper variant="outlined" sx={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden", ...sx }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        justifyContent="space-between"
+        spacing={1}
+        useFlexGap
+        flexWrap="wrap"
+        sx={{ px: 1.5, py: 1, borderBottom: "1px solid", borderColor: "divider", flexShrink: 0 }}
+      >
+        <Stack direction="row" alignItems="baseline" spacing={1}>
+          <Typography variant="h6" fontWeight="bold">
+            {title}
+          </Typography>
+          {subtitle && (
+            <Typography variant="caption" color="text.secondary">
+              {subtitle}
+            </Typography>
+          )}
+        </Stack>
+        {action}
+      </Stack>
+      <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "hidden", p: 1.5 }}>{children}</Box>
+    </Paper>
+  );
+}
+
+interface CookingFilterProps {
+  count: number;
+  search: string;
+  onSearch: (value: string) => void;
+  wanted: string[];
+  onWanted: (value: string[]) => void;
+  effectOptions: string[];
+  definitions: Map<string, AttributeDefinition>;
+  onClear: () => void;
+}
+
+/** Botão de filtro do cabeçalho, igual ao das listagens: abre a busca por ingrediente/prato e os bônus de interesse. */
+function CookingFilter({ count, search, onSearch, wanted, onWanted, effectOptions, definitions, onClear }: CookingFilterProps) {
+  const theme = useTheme();
+  const { borderRadius: dtRadius } = theme.designTokens;
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const active = count > 0;
+  return (
+    <>
+      <Tooltip title={active ? `${count} ${count === 1 ? "filtro ativo" : "filtros ativos"}` : "Filtros"}>
+        <IconButton
+          aria-label="Abrir filtros"
+          onClick={(event) => setAnchor(event.currentTarget)}
+          sx={{
+            width: { xs: 40, md: 45 },
+            height: { xs: 40, md: 45 },
+            borderRadius: dtRadius,
+            border: "1px solid",
+            borderColor: active ? alpha(theme.palette.primary.main, 0.5) : "divider",
+            backgroundColor: active ? alpha(theme.palette.primary.main, 0.1) : "rgba(255, 255, 255, 0.03)",
+            color: active ? "primary.main" : "text.secondary",
+            "&:hover": {
+              borderColor: active ? "primary.main" : "rgba(255, 255, 255, 0.2)",
+              backgroundColor: active ? alpha(theme.palette.primary.main, 0.15) : "rgba(255, 255, 255, 0.08)",
+            },
+          }}
+        >
+          <Badge badgeContent={count} color="primary" invisible={!active}>
+            <FilterList />
+          </Badge>
+        </IconButton>
+      </Tooltip>
+      <Popover
+        open={Boolean(anchor)}
+        anchorEl={anchor}
+        onClose={() => setAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        slotProps={{ paper: { sx: { ...MENU_PAPER_SX, width: 420, maxHeight: "min(640px, calc(100vh - 120px))" } } }}
+      >
+        <Stack spacing={2} sx={{ p: 2 }}>
+          <Stack direction="row" alignItems="center" justifyContent="space-between">
+            <Stack direction="row" spacing={1} alignItems="center">
+              <FilterList fontSize="small" color={active ? "primary" : "inherit"} />
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
+                Filtros
+              </Typography>
+              {active && <Chip size="small" color="primary" label={count} />}
+            </Stack>
+            <Button size="small" onClick={onClear} disabled={!active} sx={{ textTransform: "none" }}>
+              Limpar
+            </Button>
+          </Stack>
+          <TextField
+            autoFocus
+            fullWidth
+            size="small"
+            placeholder="Buscar ingrediente ou prato..."
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search sx={{ color: "text.disabled", fontSize: "1.2rem" }} />
+                  </InputAdornment>
+                ),
+              },
+            }}
+          />
+          <Autocomplete
+            multiple
+            options={effectOptions}
+            value={wanted}
+            onChange={(_, value) => onWanted(value)}
+            getOptionLabel={(condition) => conditionLabel(condition, definitions)}
+            renderInput={(params) => (
+              <TextField {...params} label="Bônus de interesse" placeholder="Ex.: dano corpo a corpo, vida máxima..." size="small" />
+            )}
+          />
+          <Typography variant="caption" color="text.secondary">
+            Com bônus escolhidos, as receitas se ordenam pela soma deles; basta o prato ter um.
+          </Typography>
+        </Stack>
+      </Popover>
+    </>
   );
 }
 
@@ -328,41 +500,31 @@ function DishCard({ gameId, dish, food, rarity, wanted, score, definitions }: Di
   const foodName = food?.name ?? dish.foodId;
   const effects = [...dish.effects].sort((a, b) => Number(wanted.includes(b.condition)) - Number(wanted.includes(a.condition)));
   return (
-    <Paper variant="outlined" sx={{ p: 1.25 }}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems={{ sm: "center" }}>
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: { sm: 260 } }}>
-          <ContentIcon mediaId={iconOf(food)} alt={foodName} size={40} />
-          <Box>
-            <Link component={RouterLink} to={contentRoute(gameId, "item", dish.foodId) ?? "#"} underline="hover" fontWeight="bold">
-              {foodName}
-              {rarity !== "common" && ` (${RARITY_LABELS[rarity]})`}
-            </Link>
-            <Stack direction="row" spacing={0.5} alignItems="center">
-              <IngredientIcon gameId={gameId} ingredient={dish.primary} primary />
-              <Typography variant="caption">+</Typography>
-              <IngredientIcon gameId={gameId} ingredient={dish.secondary} />
-              {dish.bothPrimary && <Chip size="small" color="warning" label="x1,15" sx={{ height: 18 }} />}
-            </Stack>
-          </Box>
-        </Stack>
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, flex: 1 }}>
-          {effects.map((effect) => {
-            const duration = formatDuration(effect.duration);
-            const highlight = wanted.includes(effect.condition);
-            return (
-              <Chip
-                key={effect.condition}
-                size="small"
-                color={highlight ? "primary" : "default"}
-                variant={highlight ? "filled" : "outlined"}
-                label={`${effectText(effect, definitions)}${duration ? ` · ${duration}` : ""}`}
-              />
-            );
-          })}
+    <Paper variant="outlined" sx={{ p: 1.25, minWidth: 0 }}>
+      {/* Em cima o prato e a pontuação; embaixo os bônus, quebrando linha: cabe em qualquer largura do painel. */}
+      <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+        <ContentIcon mediaId={iconOf(food)} alt={foodName} size={40} />
+        <Box sx={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+          <Link
+            component={RouterLink}
+            to={contentRoute(gameId, "item", dish.foodId) ?? "#"}
+            underline="hover"
+            fontWeight="bold"
+            sx={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+          >
+            {foodName}
+            {rarity !== "common" && ` (${RARITY_LABELS[rarity]})`}
+          </Link>
+          <Stack direction="row" spacing={0.5} alignItems="center">
+            <IngredientIcon gameId={gameId} ingredient={dish.primary} primary />
+            <Typography variant="caption">+</Typography>
+            <IngredientIcon gameId={gameId} ingredient={dish.secondary} />
+            {dish.bothPrimary && <Chip size="small" color="warning" label="x1,15" sx={{ height: 18 }} />}
+          </Stack>
         </Box>
         {score !== null && (
           <Tooltip title="Quanto dos bônus escolhidos este prato dá, comparado ao melhor prato do jogo em cada um (100% = o melhor em todos).">
-            <Box sx={{ minWidth: 90 }}>
+            <Box sx={{ width: 90, flexShrink: 0 }}>
               <Typography variant="caption" color="text.secondary">
                 {Math.round(score * 100)}%
               </Typography>
@@ -371,6 +533,22 @@ function DishCard({ gameId, dish, food, rarity, wanted, score, definitions }: Di
           </Tooltip>
         )}
       </Stack>
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, mt: 1, minWidth: 0 }}>
+        {effects.map((effect) => {
+          const duration = formatDuration(effect.duration);
+          const highlight = wanted.includes(effect.condition);
+          return (
+            <Chip
+              key={effect.condition}
+              size="small"
+              color={highlight ? "primary" : "default"}
+              variant={highlight ? "filled" : "outlined"}
+              label={`${effectText(effect, definitions)}${duration ? ` · ${duration}` : ""}`}
+              sx={{ maxWidth: "100%" }}
+            />
+          );
+        })}
+      </Box>
     </Paper>
   );
 }

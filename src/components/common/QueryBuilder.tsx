@@ -37,6 +37,7 @@ import {
   type ListingFilterOption,
   type ListingSchema,
 } from "../../api/query";
+import { MENU_PAPER_SX } from "./menuPaper";
 
 /**
  * Até quantas opções um filtro de escolha única aparece como chips; acima disso, campo com busca. As opções são
@@ -44,16 +45,6 @@ import {
  */
 const CHIP_LIMIT = 8;
 
-/** Aparência dos menus do QueryBuilder, a mesma dos seletores da tela. */
-const MENU_PAPER_SX = {
-  mt: 1,
-  maxWidth: "calc(100vw - 32px)",
-  backgroundColor: "rgba(20, 20, 20, 0.95)",
-  backdropFilter: "blur(16px)",
-  border: "1px solid rgba(255, 255, 255, 0.1)",
-  borderRadius: 2,
-  boxShadow: "0 10px 40px rgba(0,0,0,0.5)",
-};
 
 function optionLabel(option: ListingFilterOption): string {
   return option.count != null ? `${option.label} (${option.count})` : option.label;
