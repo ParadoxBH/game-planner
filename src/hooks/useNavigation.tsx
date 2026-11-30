@@ -5,7 +5,7 @@ import { MAX_PAGE_SIZE, type ShopDocument } from "../api/content";
 import type { ListingSchema } from "../api/query";
 import { contentRoute, mediaUrl } from "../api/references";
 import { useGameAdmin, useGameEditor } from "./useGameAdmin";
-import { GAME_TOOLS, TOOL_GROUPS, toolPath } from "../components/calculator/gameTools";
+import { TOOL_GROUPS, toolPath, toolsForGame } from "../components/calculator/gameTools";
 import { useContentCounts, useContentList, useListingFilters } from "../api/useContent";
 
 export interface NavigationOption {
@@ -140,7 +140,7 @@ export function useNavigation(gameId: string | null) {
         color: "#00bcd4",
         isDropdown: true,
         // Cada ferramenta com o ícone do seu grupo.
-        options: GAME_TOOLS.map((tool) => {
+        options: toolsForGame(gameId).map((tool) => {
           const GroupIcon = TOOL_GROUPS[tool.group].icon;
           return { label: tool.menuLabel, path: toolPath(gameId, tool), icon: <GroupIcon fontSize="small" /> };
         }),

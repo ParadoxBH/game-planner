@@ -7,10 +7,10 @@ import {
   Stack,
   Box
 } from "@mui/material";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { StyledContainer } from "../common/StyledContainer";
 import { usePlatform } from "../../hooks/usePlatform";
-import { GAME_TOOLS, TOOL_GROUPS, toolPath, type ToolGroupId } from "./gameTools";
+import { TOOL_GROUPS, toolPath, toolsForGame, type GameTool, type ToolGroupId } from "./gameTools";
 
 /** Ferramentas do jogo, em seções por grupo; cada ferramenta usa o ícone do seu grupo. */
 export function GameToolsPage() {
@@ -19,7 +19,7 @@ export function GameToolsPage() {
   const { isMobile } = usePlatform();
 
   const groups = (Object.keys(TOOL_GROUPS) as ToolGroupId[])
-    .map((groupId) => ({ ...TOOL_GROUPS[groupId], id: groupId, tools: GAME_TOOLS.filter((tool) => tool.group === groupId) }))
+    .map((groupId) => ({ ...TOOL_GROUPS[groupId], id: groupId, tools: toolsForGame(gameId).filter((tool) => tool.group === groupId) }))
     .filter((group) => group.tools.length > 0);
 
   return (
@@ -92,4 +92,12 @@ export function GameToolsPage() {
       </Stack>
     </StyledContainer>
   );
+}
+
+/** Rota de uma ferramenta: exclusiva de outro jogo volta para a página de Ferramentas. */
+export function GameToolRoute({ tool }: { tool: GameTool }) {
+  const { gameId } = useParams<{ gameId: string }>();
+  if (tool.games && !(gameId && tool.games.includes(gameId))) return <Navigate to=".." replace />;
+  const Tool = tool.component;
+  return <Tool />;
 }

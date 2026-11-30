@@ -22,6 +22,8 @@ namespace GamePlanner.Core.Mining
         public readonly List<MapDoc> Maps = new List<MapDoc>();
         public readonly List<LocationDoc> Locations = new List<LocationDoc>();
         public readonly List<SpawnPointDoc> SpawnPoints = new List<SpawnPointDoc>();
+        public readonly List<CollectionDoc> Collections = new List<CollectionDoc>();
+        public readonly List<CollectionGroupDoc> CollectionGroups = new List<CollectionGroupDoc>();
 
         /// <summary>
         /// Rótulo, unidade e grupo dos atributos de itens e entidades, pela chave. Vão antes dos documentos; o tipo
@@ -58,6 +60,8 @@ namespace GamePlanner.Core.Mining
             yield return Maps;
             yield return Locations;
             yield return SpawnPoints;
+            yield return Collections;
+            yield return CollectionGroups;
         }
 
         public bool Add(CategoryDoc doc) => Add(Categories, doc);
@@ -70,6 +74,8 @@ namespace GamePlanner.Core.Mining
         public bool Add(MapDoc doc) => Add(Maps, doc);
         public bool Add(LocationDoc doc) => Add(Locations, doc);
         public bool Add(SpawnPointDoc doc) => Add(SpawnPoints, doc);
+        public bool Add(CollectionDoc doc) => Add(Collections, doc);
+        public bool Add(CollectionGroupDoc doc) => Add(CollectionGroups, doc);
 
         /// <summary>Raridade repetida fica com o primeiro cadastro.</summary>
         public bool Add(RarityDoc rarity)

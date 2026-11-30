@@ -13,7 +13,7 @@ import { ShopsPage } from "./components/shop/ShopsPage";
 import { EventsPage } from "./components/event/EventsPage";
 import { EventDetailsPage } from "./components/event/EventDetailsPage";
 import { CodesPage } from "./components/CodesPage";
-import { GameToolsPage } from "./components/calculator/GameToolsPage";
+import { GameToolRoute, GameToolsPage } from "./components/calculator/GameToolsPage";
 import { SpawnSimulatorPage } from "./components/simulator/SpawnSimulatorPage";
 import { GAME_TOOLS } from "./components/calculator/gameTools";
 import { ItemBuilderPage } from "./components/item/ItemBuilderPage";
@@ -135,8 +135,8 @@ export function RoutesPage() {
           <Route path="codes" element={<CodesPage />} />
           <Route path="tools">
             <Route index element={<GameToolsPage />} />
-            {GAME_TOOLS.map(({ id, component: Tool }) => (
-              <Route key={id} path={id} element={<Tool />} />
+            {GAME_TOOLS.map((tool) => (
+              <Route key={tool.id} path={tool.id} element={<GameToolRoute tool={tool} />} />
             ))}
           </Route>
           {/* Endereço antigo da seção, de antes de virar Ferramentas */}

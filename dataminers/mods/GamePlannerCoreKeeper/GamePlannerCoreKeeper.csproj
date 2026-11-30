@@ -1,0 +1,84 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Minerador do Core Keeper para o Game Planner. Não é BepInEx: o BepInEx 5 não sobe no Core Keeper 1.x (o
+    jogo traz HarmonyX/MonoMod/Cecil mais novos e o pré-carregador falha). O mod usa o carregador oficial do
+    jogo (PugMod): uma pasta em CoreKeeper_Data\StreamingAssets\Mods com ModManifest.json e as DLLs já
+    compiladas. Com skipSafetyChecks o carregador não filtra as APIs, então o envio por HTTP funciona.
+
+    tools\install-corekeeper.ps1 copia ParadoxBH.GamePlanner.Core.dll, ParadoxBH.GamePlanner.CoreKeeper.dll e
+    o manifesto para a pasta do jogo.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>ParadoxBH.GamePlanner.CoreKeeper</AssemblyName>
+    <RootNamespace>GamePlanner.CoreKeeper</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <OutputPath>..\..\bin\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GamePlannerCore\GamePlannerCore.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="ModManifest.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Pug.Base">
+      <HintPath>..\..\libs\CoreKeeper\Pug.Base.dll</HintPath>
+    </Reference>
+    <Reference Include="Pug.Other">
+      <HintPath>..\..\libs\CoreKeeper\Pug.Other.dll</HintPath>
+    </Reference>
+    <Reference Include="Pug.ECS.Authoring">
+      <HintPath>..\..\libs\CoreKeeper\Pug.ECS.Authoring.dll</HintPath>
+    </Reference>
+    <Reference Include="Pug.ECS.Components">
+      <HintPath>..\..\libs\CoreKeeper\Pug.ECS.Components.dll</HintPath>
+    </Reference>
+    <Reference Include="Pug.ObjectIDCategory">
+      <HintPath>..\..\libs\CoreKeeper\Pug.ObjectIDCategory.dll</HintPath>
+    </Reference>
+    <Reference Include="Pug.ECS.ConditionExtensions">
+      <HintPath>..\..\libs\CoreKeeper\Pug.ECS.ConditionExtensions.dll</HintPath>
+    </Reference>
+    <Reference Include="Pug.UnityExtensions">
+      <HintPath>..\..\libs\CoreKeeper\Pug.UnityExtensions.dll</HintPath>
+    </Reference>
+    <Reference Include="ScriptableData">
+      <HintPath>..\..\libs\CoreKeeper\ScriptableData.dll</HintPath>
+    </Reference>
+    <Reference Include="PugMod.SDK.Runtime">
+      <HintPath>..\..\libs\CoreKeeper\PugMod.SDK.Runtime.dll</HintPath>
+    </Reference>
+    <Reference Include="I2">
+      <HintPath>..\..\libs\CoreKeeper\I2.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Entities">
+      <HintPath>..\..\libs\CoreKeeper\Unity.Entities.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Collections">
+      <HintPath>..\..\libs\CoreKeeper\Unity.Collections.dll</HintPath>
+    </Reference>
+    <Reference Include="Unity.Mathematics">
+      <HintPath>..\..\libs\CoreKeeper\Unity.Mathematics.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine">
+      <HintPath>..\..\libs\CoreKeeper\UnityEngine.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.CoreModule">
+      <HintPath>..\..\libs\CoreKeeper\UnityEngine.CoreModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.IMGUIModule">
+      <HintPath>..\..\libs\CoreKeeper\UnityEngine.IMGUIModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>..\..\libs\CoreKeeper\UnityEngine.InputLegacyModule.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+
+</Project>

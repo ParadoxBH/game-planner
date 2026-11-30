@@ -1,0 +1,21 @@
+{
+    "guid": "6f1c2a9e4b7d4e0f9a3c5b8d2e7f1a40",
+    "name": "GamePlannerCoreKeeper",
+    "displayName": "Game Planner DataMiner",
+    "skipSafetyChecks": true,
+    "disableScripts": false,
+    "accessesExtraAssemblies": true,
+    "disableHarmonyPatching": true,
+    "requiredOn": 0,
+    "files": [
+        {
+            "path": "ParadoxBH.GamePlanner.Core.dll",
+            "guid": ""
+        },
+        {
+            "path": "ParadoxBH.GamePlanner.CoreKeeper.dll",
+            "guid": ""
+        }
+    ],
+    "dependencies": []
+}

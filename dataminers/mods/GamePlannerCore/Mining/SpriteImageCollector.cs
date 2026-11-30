@@ -35,7 +35,7 @@ namespace GamePlanner.Core.Mining
             string key = null;
             try
             {
-                byte[] png = SpriteConverter.ToPng(sprite, _context.MaxImageSize);
+                byte[] png = PixelArtSize > 0 ? PixelArtPng(sprite) : SpriteConverter.ToPng(sprite, _context.MaxImageSize);
                 key = "sprite/" + (ExtId.Sanitize(sprite.name) ?? "sem_nome") + "_" + id;
                 _dataset.Images[key] = png;
                 ConvertedSinceYield++;
@@ -49,5 +49,30 @@ namespace GamePlanner.Core.Mining
         }
 
         public void ResetYieldCounter() => ConvertedSinceYield = 0;
+
+        /// <summary>
+        /// Jogo de pixel art (ícone de 16 px): amplia por fator inteiro, vizinho mais próximo, até o maior lado
+        /// chegar perto deste tamanho. O servidor nunca amplia e grava WebP com perda, então um ícone de 16 px
+        /// chegaria minúsculo e borrado. 0 (padrão) mantém o comportamento de sempre (só reduz por MaxImageSize).
+        /// </summary>
+        public int PixelArtSize { get; set; }
+
+        private byte[] PixelArtPng(Sprite sprite)
+        {
+            Texture2D native = SpriteConverter.ToTexture2D(sprite);
+            Texture2D scaled = null;
+            try
+            {
+                int factor = TextureResizer.PixelArtFactor(native.width, native.height, PixelArtSize);
+                if (factor < 2) return ImageEncoder.ToPng(native);
+                scaled = TextureResizer.UpscaleNearest(native, factor);
+                return ImageEncoder.ToPng(scaled);
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(native);
+                if (scaled != null) UnityEngine.Object.Destroy(scaled);
+            }
+        }
     }
 }

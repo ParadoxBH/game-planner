@@ -15,6 +15,8 @@ namespace GamePlanner.Core.Model
         public const string SpawnPoint = "spawn_point";
         public const string Shop = "shop";
         public const string ShopCategory = "shop_category";
+        public const string Collection = "collection";
+        public const string CollectionGroup = "collection_group";
     }
 
     /// <summary>Referência a outro conteúdo, que pode ainda não estar cadastrado.</summary>
