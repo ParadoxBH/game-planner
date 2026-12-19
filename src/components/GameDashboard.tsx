@@ -1,5 +1,5 @@
 import { Typography, Grid, Card, Box, CardActionArea, Stack } from "@mui/material";
-import { useParams, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import { useGame } from "../api/useContent";
 import { StyledContainer } from "./common/StyledContainer";
 import { useNavigation } from "../hooks/useNavigation";
@@ -7,7 +7,6 @@ import { usePlatform } from "../hooks/usePlatform";
 
 export function GameDashboard() {
   const { gameId } = useParams<{ gameId: string }>();
-  const navigate = useNavigate();
   const { menuItems } = useNavigation(gameId || null);
   const game = useGame(gameId);
   const { isMobile } = usePlatform();
@@ -35,8 +34,9 @@ export function GameDashboard() {
               }}
             >
               <CardActionArea
-                onClick={() => navigate(item.path)}
-                sx={{ p: isMobile ? 2 : 4, textAlign: "center", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center" }}
+                component={RouterLink}
+                to={item.path}
+                sx={{ "&:hover": { color: "inherit" }, p: isMobile ? 2 : 4, textAlign: "center", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center" }}
               >
                 <Stack direction={"column"} alignItems={"center"} justifyContent={"center"} spacing={1}>
                   {item.icon && <Box sx={{ color: item.color, "& svg": { fontSize: isMobile ? 30 : 40 } }}>{item.icon}</Box>}

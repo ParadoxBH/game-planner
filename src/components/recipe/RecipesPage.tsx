@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Button, CircularProgress, Stack, Tooltip, Typography } from "@mui/material";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { Button, CircularProgress, Stack, Typography } from "@mui/material";
 import { Add, Science } from "@mui/icons-material";
 import { ApiError } from "../../api/ApiError";
 import { MAX_PAGE_SIZE, type RecipeDocument } from "../../api/content";
@@ -9,18 +9,18 @@ import { useListing, useListingFilters } from "../../api/useContent";
 import type { FilterValue, FilterValues } from "../../api/query";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useGameEditor } from "../../hooks/useGameAdmin";
-import { usePagination } from "../../hooks/usePagination";
+import { KEEP_FILTERS, usePagination } from "../../hooks/usePagination";
 import { useViewMode } from "../../hooks/useViewMode";
 import { formatDuration } from "../../utils/format";
 import { ContentChip } from "../common/ContentChip";
-import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel, ContentReferences } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
+import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { ListingDataView } from "../common/ListingDataView";
 import { QueryBuilder } from "../common/QueryBuilder";
 import { StyledContainer } from "../common/StyledContainer";
 import { ViewModeSelector } from "../common/ViewModeSelector";
-import { ApiRecipeCard, recipeTitle, unlockLabel } from "./ApiRecipeCard";
+import { ApiRecipeCard, ApiRecipeIcon, recipeTitle, unlockLabel } from "./ApiRecipeCard";
 import { stationEntries } from "./recipeStations";
 import { RecipeFormDialog } from "./RecipeFormDialog";
 
@@ -41,10 +41,6 @@ export function RecipesPage() {
   const [viewMode, setViewMode] = useViewMode("recipes");
   const { canEdit } = useGameEditor(gameId);
   const [creating, setCreating] = useState(false);
-
-  useEffect(() => {
-    pages.setCriteria(stationFilter(urlStation));
-  }, [urlStation]);
 
   // A API devolve no máximo 200 por página.
   useEffect(() => {
@@ -68,13 +64,13 @@ export function RecipesPage() {
     if (recipes.data) pages.setTotalItems(recipes.data.total);
   }, [recipes.data, pages.setTotalItems]);
 
-  // A bancada fica na URL, para o link ser compartilhável; o resto, no estado da página.
+  // A bancada fica na URL, para o link ser compartilhável; o resto, o usePagination leva para a query.
   const changeFilter = (key: string, value: FilterValue) => {
-    if (key === "station") navigate(`/game/${gameId}/recipes/list/${value || "all"}`);
+    if (key === "station") navigate(`/game/${gameId}/recipes/list/${value || "all"}`, { state: KEEP_FILTERS });
     else pages.setCriteria({ [key]: value });
   };
 
-  const openRecipe = (recipe: RecipeDocument) => navigate(contentRoute(gameId, "recipe", recipe.extId)!);
+  const recipeRoute = (recipe: RecipeDocument) => contentRoute(gameId, "recipe", recipe.extId)!;
 
   return (
     <StyledContainer
@@ -141,10 +137,10 @@ export function RecipesPage() {
                   target={output.target}
                   resolved={references.find(output.target)}
                   label={recipeTitle(recipe, references)}
-                  onClick={() => openRecipe(recipe)}
+                  to={recipeRoute(recipe)}
                 />
               ) : (
-                <Stack key="name" direction="row" spacing={1} alignItems="center" sx={{ cursor: "pointer" }} onClick={() => openRecipe(recipe)}>
+                <Stack key="name" component={RouterLink} to={recipeRoute(recipe)} direction="row" spacing={1} alignItems="center" sx={PLAIN_LINK_SX}>
                   <Science sx={{ color: "text.disabled" }} />
                   <Typography variant="body2" fontWeight={700} sx={{ "&:hover": { color: "primary.main" } }}>
                     {recipeTitle(recipe, references)}
@@ -170,22 +166,7 @@ export function RecipesPage() {
               </Typography>,
             ];
           }}
-          renderIconItem={(recipe) => {
-            const output = recipe.outputs[0];
-            const resolved = output ? references.find(output.target) : undefined;
-            return (
-              <Tooltip title={`${recipeTitle(recipe, references)} (${recipe.extId})`}>
-                <Stack
-                  alignItems="center"
-                  justifyContent="center"
-                  onClick={() => openRecipe(recipe)}
-                  sx={{ width: "100%", height: "100%", p: 1, cursor: "pointer" }}
-                >
-                  <ContentIcon mediaId={resolved?.iconMediaId} kind={resolved?.resolvedKind ?? "recipe"} size={56} />
-                </Stack>
-              </Tooltip>
-            );
-          }}
+          renderIconItem={(recipe) => <ApiRecipeIcon recipe={recipe} references={references} />}
         />
       )}
       {creating && (

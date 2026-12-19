@@ -1,9 +1,10 @@
 import { Box, Stack, Typography, useTheme } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import type { ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import { contentRoute } from "../../api/references";
 import { ContentChip, type ContentChipProps } from "./ContentChip";
+import { PLAIN_LINK_SX } from "./LinkOverlay";
 
 export type ContentLabelVariant = "text" | "outlined" | "contained";
 
@@ -19,6 +20,8 @@ export interface ContentLabelProps extends Omit<ContentChipProps, "size"> {
   endAdornment?: ReactNode;
   /** Troca a navegação para a tela do conteúdo, ex.: abrir o resumo no drawer do mapa. */
   onClick?: () => void;
+  /** Troca a rota aberta, ex.: a receita em vez do produto que a ilustra. */
+  to?: string;
   fullWidth?: boolean;
   sx?: SxProps<Theme>;
 }
@@ -35,11 +38,11 @@ export function ContentLabel({
   caption,
   endAdornment,
   onClick,
+  to,
   fullWidth = false,
   sx,
   ...chip
 }: ContentLabelProps) {
-  const navigate = useNavigate();
   const theme = useTheme();
   const { gameId = "" } = useParams<{ gameId: string }>();
   const { target, resolved, rarityColor, disableLink = false, linkUnregistered = false } = chip;
@@ -47,22 +50,24 @@ export function ContentLabel({
   const kind = resolved?.resolvedKind ?? target.kind ?? null;
   const registered = Boolean(resolved?.resolvedKind);
   const name = resolved?.name ?? target.extId;
-  const route = disableLink || !(registered || linkUnregistered) ? null : contentRoute(gameId, kind, target.extId);
-  const action = onClick ?? (route ? () => navigate(route) : undefined);
+  const ownRoute = disableLink || !(registered || linkUnregistered) ? null : contentRoute(gameId, kind, target.extId);
+  const route = onClick ? null : (to ?? ownRoute);
+  const clickable = Boolean(onClick || route);
   const framed = variant !== "text";
 
   return (
     <Box
+      {...(route ? { component: RouterLink, to: route } : {})}
       onClick={
-        action
-          ? (event) => {
-              event.preventDefault();
+        clickable
+          ? (event: React.MouseEvent) => {
               event.stopPropagation();
-              action();
+              onClick?.();
             }
           : undefined
       }
       sx={[
+        Boolean(route) && PLAIN_LINK_SX,
         {
           display: fullWidth ? "flex" : "inline-flex",
           width: fullWidth ? "100%" : undefined,
@@ -70,7 +75,7 @@ export function ContentLabel({
           minWidth: 0,
           alignItems: "center",
           gap: size === "small" ? 1 : 1.5,
-          cursor: action ? "pointer" : "default",
+          cursor: clickable ? "pointer" : "default",
           borderRadius: theme.designTokens.borderRadius,
           transition: "all 0.2s cubic-bezier(0.4, 0, 0.2, 1)",
           ...(framed && {
@@ -81,7 +86,7 @@ export function ContentLabel({
             borderColor: variant === "outlined" ? "divider" : "transparent",
             bgcolor: variant === "contained" ? "rgba(255,255,255,0.06)" : "transparent",
           }),
-          ...(action && {
+          ...(clickable && {
             "&:hover": framed
               ? { bgcolor: "rgba(255, 68, 0, 0.08)", borderColor: "rgba(255, 68, 0, 0.4)" }
               : { "& .content-label-name": { color: rarityColor ?? "primary.main" } },

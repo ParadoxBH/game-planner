@@ -1,10 +1,12 @@
-import { Stack, Typography } from "@mui/material";
+import { Stack, Tooltip, Typography } from "@mui/material";
 import { ArrowForward } from "@mui/icons-material";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import type { RecipeDocument, RecipeUnlock, Reference } from "../../api/content";
 import { contentRoute, sameTarget, type ReferenceIndex } from "../../api/references";
 import { formatDuration } from "../../utils/format";
 import { ContentChip } from "../common/ContentChip";
+import { ContentIcon } from "../common/ContentIcon";
+import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { ContentReferences } from "../common/ContentLabel";
 import { DataCard } from "../common/DataCard";
 import { DataChip } from "../common/DataChip";
@@ -37,13 +39,13 @@ interface ApiRecipeCardProps {
 
 /** Receita vinda da API: ingredientes, produtos, bancadas, desbloqueio e tempo. */
 export function ApiRecipeCard({ recipe, references, highlight, onClick, inlineStations = false }: ApiRecipeCardProps) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
   const isHighlight = (target: Reference) => Boolean(highlight && sameTarget(target, highlight));
 
   return (
     <DataCard
-      onClick={onClick ?? (() => navigate(contentRoute(gameId, "recipe", recipe.extId)!))}
+      onClick={onClick}
+      to={onClick ? null : contentRoute(gameId, "recipe", recipe.extId)}
       sx={{ p: 1.5, flexDirection: "column", alignItems: "stretch", gap: 1.5, height: "100%" }}
     >
       <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={1}>
@@ -101,5 +103,25 @@ export function ApiRecipeCard({ recipe, references, highlight, onClick, inlineSt
         </Stack>
       )}
     </DataCard>
+  );
+}
+
+/** Receita na visão em ícones: o do primeiro produto. */
+export function ApiRecipeIcon({ recipe, references }: { recipe: RecipeDocument; references: ReferenceIndex }) {
+  const { gameId = "" } = useParams<{ gameId: string }>();
+  const output = recipe.outputs[0];
+  const resolved = output ? references.find(output.target) : undefined;
+  return (
+    <Tooltip title={`${recipeTitle(recipe, references)} (${recipe.extId})`}>
+      <Stack
+        component={RouterLink}
+        to={contentRoute(gameId, "recipe", recipe.extId)!}
+        alignItems="center"
+        justifyContent="center"
+        sx={{ ...PLAIN_LINK_SX, width: "100%", height: "100%", p: 1 }}
+      >
+        <ContentIcon mediaId={resolved?.iconMediaId} kind={resolved?.resolvedKind ?? "recipe"} size={56} />
+      </Stack>
+    </Tooltip>
   );
 }

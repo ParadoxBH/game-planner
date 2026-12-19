@@ -17,7 +17,7 @@ import {
   NavigateNext as NavigateNextIcon,
 } from "@mui/icons-material";
 import { MapContainer, ImageOverlay, TileLayer, CircleMarker, Polygon, Tooltip, Rectangle, useMap, useMapEvents } from "react-leaflet";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import { MAX_PAGE_SIZE, type LocationDocument, type MapDocument, type SpawnPointDocument, type Reference } from "../../api/content";
 import type { ReferenceIndex } from "../../api/references";
 import { and, rule } from "../../api/query";
@@ -330,7 +330,6 @@ export function SpawnPointsByMap({
   count,
   size,
 }: SpawnPointsByMapProps) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
   const { isMobile } = usePlatform();
 
@@ -434,10 +433,9 @@ export function SpawnPointsByMap({
 
   if (!points || points.length === 0) return null;
 
-  const handleOpenMap = (mapId: string | null) => {
-    if (!mapId) return;
+  const mapRoute = (mapId: string) => {
     const search = filter ? `?${filter.param}=${encodeURIComponent(filter.value)}` : "";
-    navigate(`/game/${gameId}/map/${encodeURIComponent(mapId)}${search}`);
+    return `/game/${gameId}/map/${encodeURIComponent(mapId)}${search}`;
   };
 
   const handleBack = () => {
@@ -489,7 +487,8 @@ export function SpawnPointsByMap({
           size="small"
           variant="outlined"
           startIcon={<LaunchIcon fontSize="small" />}
-          onClick={() => handleOpenMap(activeGroup.mapId)}
+          component={RouterLink}
+          to={mapRoute(activeGroup.mapId)}
           sx={{ textTransform: "none" }}
         >
           Abrir no mapa interativo

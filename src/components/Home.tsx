@@ -1,7 +1,7 @@
 import { Box, Button, Card, CardActionArea, CardMedia, CircularProgress, Divider, Grid, Typography } from "@mui/material";
 import { Add } from "@mui/icons-material";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import type { GameInfo } from "../api/content";
 import { gameImage, isComingSoon, readAccessLog, recordAccess } from "../api/games";
 import { useMe } from "../api/useAuth";
@@ -35,13 +35,9 @@ export function Home() {
   );
   const comingSoonGames = useMemo(() => filteredGames.filter(isComingSoon), [filteredGames]);
 
-  const openGame = (gameId: string) => {
-    recordAccess(gameId);
-    navigate(`/game/${gameId}`);
-  };
-
   const renderGameCard = (game: GameInfo) => {
     const comingSoon = isComingSoon(game);
+    const disabled = comingSoon && !isDev();
     const badge = comingSoon ? "Em breve" : game.status === "draft" ? "Rascunho" : null;
     return (
       <Grid size={{ xs: 6, sm: 4, md: 3, lg: 2.4 }} key={game.id}>
@@ -59,7 +55,12 @@ export function Home() {
             aspectRatio: "2 / 3",
           }}
         >
-          <CardActionArea onClick={() => openGame(game.id)} sx={{ height: "100%" }} disabled={comingSoon && !isDev()}>
+          <CardActionArea
+            {...(disabled ? {} : { component: RouterLink, to: `/game/${game.id}` })}
+            onClick={() => recordAccess(game.id)}
+            sx={{ height: "100%" }}
+            disabled={disabled}
+          >
             <Box sx={{ position: "relative", height: "100%" }}>
               <CardMedia
                 component="img"

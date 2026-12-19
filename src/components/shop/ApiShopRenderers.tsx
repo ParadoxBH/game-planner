@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from "react";
 import { Box, Card, Stack, Tooltip, Typography } from "@mui/material";
 import { ChevronRight, Storefront } from "@mui/icons-material";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { MAX_PAGE_SIZE, type ShopDocument } from "../../api/content";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
 import { useListing } from "../../api/useContent";
@@ -10,6 +10,7 @@ import { formatReset } from "../../utils/format";
 import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
+import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { PickSelector } from "../common/PickSelector";
 
 /** O que os renderers precisam além da loja. */
@@ -56,13 +57,15 @@ function ShopAvatar({ shop, references, size }: { shop: ShopDocument; references
 
 /** Card da listagem de lojas vindas da API. */
 export function ApiShopCard({ shop, variant, view }: { shop: ShopDocument; variant: "default" | "compact"; view: ShopListView }) {
-  const navigate = useNavigate();
   const npc = npcName(shop, view.references);
 
   return (
     <Card
-      onClick={() => navigate(shopRoute(view, shop))}
+      component={RouterLink}
+      to={shopRoute(view, shop)}
       sx={{
+        ...PLAIN_LINK_SX,
+        display: "block",
         height: "100%",
         cursor: "pointer",
         borderRadius: 1,
@@ -100,13 +103,11 @@ export function ApiShopCard({ shop, variant, view }: { shop: ShopDocument; varia
 }
 
 function ShopNameCell({ shop, view }: { shop: ShopDocument; view: ShopListView }) {
-  const navigate = useNavigate();
   return (
     <ContentLabel
       target={{ kind: "shop", extId: shop.extId }}
       resolved={{ kind: "shop", extId: shop.extId, resolvedKind: "shop", name: shop.name, iconMediaId: shopIconId(shop, view.references) }}
       caption={npcName(shop, view.references)}
-      onClick={() => navigate(shopRoute(view, shop))}
     />
   );
 }
@@ -131,13 +132,13 @@ export function shopListCells(shop: ShopDocument, view: ShopListView): ReactNode
 }
 
 export function ApiShopIcon({ shop, view }: { shop: ShopDocument; view: ShopListView }) {
-  const navigate = useNavigate();
   const npc = npcName(shop, view.references);
   return (
     <Tooltip title={`${shop.name}${npc ? ` · ${npc}` : ""} (${shop.extId})`}>
       <Box
-        onClick={() => navigate(shopRoute(view, shop))}
-        sx={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
+        component={RouterLink}
+        to={shopRoute(view, shop)}
+        sx={{ ...PLAIN_LINK_SX, width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
       >
         <ContentIcon mediaId={shopIconId(shop, view.references)} kind="shop" alt={shop.name} size={56} />
       </Box>

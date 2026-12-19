@@ -7,6 +7,7 @@ import { contentRoute, currentMedia, mediaUrl } from "../../api/references";
 import { useEventFilter } from "../../context/EventFilterContext";
 import { formatDate, isoDate } from "../../utils/format";
 import { ContentIcon } from "../common/ContentIcon";
+import { LINK_OVERLAY_CONTAINER_SX, LinkOverlay } from "../common/LinkOverlay";
 import { DataChip } from "../common/DataChip";
 
 interface EventTypeInfo {
@@ -101,6 +102,7 @@ export function ApiEventCard({
   actions?: EventActions;
 }) {
   const navigate = useNavigate();
+  const route = contentRoute(gameId, "event", event.extId)!;
   const type = eventTypeInfo(event.eventType);
   const bannerId = currentMedia(event.media, "banner");
 
@@ -111,8 +113,9 @@ export function ApiEventCard({
 
   return (
     <Card
-      onClick={() => navigate(contentRoute(gameId, "event", event.extId)!)}
+      onClick={() => navigate(route)}
       sx={{
+        ...LINK_OVERLAY_CONTAINER_SX,
         height: "100%",
         display: "flex",
         flexDirection: "column",
@@ -121,7 +124,6 @@ export function ApiEventCard({
         border: 1,
         borderColor: "divider",
         overflow: "hidden",
-        position: "relative",
         transition: "all 0.3s",
         "&:hover": { transform: "translateY(-4px)", borderColor: type.color },
       }}
@@ -182,6 +184,7 @@ export function ApiEventCard({
           <EventFilterSwitch eventId={event.extId} />
         </Stack>
       </Stack>
+      <LinkOverlay to={route} label={event.name} />
     </Card>
   );
 }

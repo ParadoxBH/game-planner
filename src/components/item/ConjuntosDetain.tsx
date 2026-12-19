@@ -284,7 +284,7 @@ export function ConjuntosDetain() {
               variant={isComplete(total) ? "filled" : "outlined"}
               sx={{ fontWeight: 800, borderRadius: 1 }}
             />
-            <Button size="small" startIcon={<ArrowBack />} onClick={() => navigate(`/game/${gameId}/conjuntos`)} sx={{ textTransform: "none" }}>
+            <Button size="small" startIcon={<ArrowBack />} component={Link} to={`/game/${gameId}/conjuntos`} sx={{ textTransform: "none" }}>
               Voltar
             </Button>
             {canEdit && (

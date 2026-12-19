@@ -27,7 +27,7 @@ import {
 import { and, chosenAttribute, resetFilterValues, rule, type FilterValues } from "../../api/query";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useGameEditor } from "../../hooks/useGameAdmin";
-import { usePagination } from "../../hooks/usePagination";
+import { KEEP_FILTERS, usePagination } from "../../hooks/usePagination";
 import { useViewMode } from "../../hooks/useViewMode";
 import { usePlatform } from "../../hooks/usePlatform";
 import { ContentIcon } from "../common/ContentIcon";
@@ -256,7 +256,10 @@ export function CategoryDetailsPage() {
 
   // Os filtros são os da listagem da aba: trocar de aba os limpa; a busca continua.
   const changeTab = (next: CategoryTab) => {
-    navigate(`/game/${gameId}/categories/view/${encodeURIComponent(categoryId)}/${TAB_SLUGS[next]}`, { replace: true });
+    navigate(`/game/${gameId}/categories/view/${encodeURIComponent(categoryId)}/${TAB_SLUGS[next]}`, {
+      replace: true,
+      state: KEEP_FILTERS,
+    });
     pages.setCriteria(resetFilterValues(criteria));
   };
 

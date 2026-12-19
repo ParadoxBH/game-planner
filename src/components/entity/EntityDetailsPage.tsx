@@ -255,7 +255,7 @@ export function EntityDetailsPage() {
                 {related.shops.content.map((shop) => (
                   <DataCard
                     key={shop.extId}
-                    onClick={() => navigate(contentRoute(gameId, "shop", shop.extId)!)}
+                    to={contentRoute(gameId, "shop", shop.extId)}
                     sx={{ p: 1.5, justifyContent: "space-between" }}
                   >
                     <Typography variant="body2" fontWeight={700}>

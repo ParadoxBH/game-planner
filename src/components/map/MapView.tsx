@@ -50,7 +50,7 @@ import {
   useMap,
   useMapEvents,
 } from "react-leaflet";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   MAX_PAGE_SIZE,
   type CategoryDocument,
@@ -334,12 +334,13 @@ function collectedState(marker: MapMarker, collectedAt: number | undefined, now:
 interface FilterBannerProps {
   label: string;
   document: { name: string; media: MediaLink[] } | undefined;
-  onOpen: () => void;
+  /** A página do conteúdo filtrado. */
+  to: string;
   onClear: () => void;
 }
 
 /** Aviso de filtro vindo da URL (?item= ou ?entity=), com atalho para a página e para remover. */
-function FilterBanner({ label, document, onOpen, onClear }: FilterBannerProps) {
+function FilterBanner({ label, document, to, onClear }: FilterBannerProps) {
   const theme = useTheme() as any;
   const { isMobile } = usePlatform();
   const iconId = document ? currentMedia(document.media, "icon") ?? currentMedia(document.media, "screenshot") : null;
@@ -377,7 +378,7 @@ function FilterBanner({ label, document, onOpen, onClear }: FilterBannerProps) {
       </Stack>
       <Stack direction="row" spacing={0.5}>
         <TooltipReact title="Detalhar" disableInteractive placement="top">
-          <IconButton onClick={onOpen} size="small" sx={{ color: "text.secondary" }}>
+          <IconButton component={RouterLink} to={to} size="small" sx={{ color: "text.secondary" }}>
             <LaunchIcon fontSize="small" />
           </IconButton>
         </TooltipReact>
@@ -1455,7 +1456,7 @@ export const MapView = () => {
                     param: "entity",
                     value: filterEntityId,
                     name: filterEntity.data?.name ?? null,
-                    onOpen: () => navigate(contentRoute(gameId, "entity", filterEntityId)!),
+                    to: contentRoute(gameId, "entity", filterEntityId)!,
                     onClear: () => clearUrlFilter("entity"),
                   }
                 : filterItemId
@@ -1463,7 +1464,7 @@ export const MapView = () => {
                       param: "item",
                       value: filterItemId,
                       name: filterItem.data?.name ?? null,
-                      onOpen: () => navigate(contentRoute(gameId, "item", filterItemId)!),
+                      to: contentRoute(gameId, "item", filterItemId)!,
                       onClear: () => clearUrlFilter("item"),
                     }
                   : undefined
@@ -1480,7 +1481,7 @@ export const MapView = () => {
               <FilterBanner
                 label="VISUALIZANDO ITEM"
                 document={filterItem.data}
-                onOpen={() => navigate(contentRoute(gameId, "item", filterItemId)!)}
+                to={contentRoute(gameId, "item", filterItemId)!}
                 onClear={() => clearUrlFilter("item")}
               />
             )}
@@ -1488,7 +1489,7 @@ export const MapView = () => {
               <FilterBanner
                 label="VISUALIZANDO ENTIDADE"
                 document={filterEntity.data}
-                onOpen={() => navigate(contentRoute(gameId, "entity", filterEntityId)!)}
+                to={contentRoute(gameId, "entity", filterEntityId)!}
                 onClear={() => clearUrlFilter("entity")}
               />
             )}

@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { Box, Card, Stack, Tooltip, Typography } from "@mui/material";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import type { Rarity, ShopItem } from "../../api/content";
 import { contentRoute, type ReferenceIndex } from "../../api/references";
 import { formatAmount, formatReset } from "../../utils/format";
 import { ContentChip } from "../common/ContentChip";
 import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel } from "../common/ContentLabel";
+import { LINK_OVERLAY_CONTAINER_SX, LinkOverlay, PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { DataChip } from "../common/DataChip";
 
 /** O que os renderers de oferta precisam além dela. */
@@ -89,6 +90,7 @@ export function ApiShopItemCard({ item, variant, view }: { item: ShopItem; varia
     <Card
       onClick={route ? () => navigate(route) : undefined}
       sx={{
+        ...LINK_OVERLAY_CONTAINER_SX,
         height: "100%",
         cursor: route ? "pointer" : "default",
         borderRadius: 1,
@@ -127,6 +129,7 @@ export function ApiShopItemCard({ item, variant, view }: { item: ShopItem; varia
           <OfferTerms item={item} />
         </Stack>
       )}
+      {route && <LinkOverlay to={route} label={name} />}
     </Card>
   );
 }
@@ -157,7 +160,6 @@ export function shopItemListCells(item: ShopItem, view: ShopItemView): ReactNode
 }
 
 export function ApiShopItemIcon({ item, view }: { item: ShopItem; view: ShopItemView }) {
-  const navigate = useNavigate();
   const resolved = view.references.find(item.target);
   const name = resolved?.name ?? item.target.extId;
   const route = targetRoute(view, item);
@@ -173,8 +175,9 @@ export function ApiShopItemIcon({ item, view }: { item: ShopItem; view: ShopItem
   return (
     <Tooltip title={details.length ? `${name} (${details.join(" · ")})` : name}>
       <Box
-        onClick={route ? () => navigate(route) : undefined}
+        {...(route ? { component: RouterLink, to: route } : {})}
         sx={{
+          ...PLAIN_LINK_SX,
           position: "relative",
           width: "100%",
           height: "100%",

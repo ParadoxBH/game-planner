@@ -1,5 +1,5 @@
 import { Stack, Typography } from "@mui/material";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type { Reference, ShopCategoryDocument, ShopItem } from "../../api/content";
 import { contentRoute, sameTarget, type ReferenceIndex } from "../../api/references";
 import { formatAmount, formatReset } from "../../utils/format";
@@ -24,7 +24,6 @@ export function offersFor(categories: ShopCategoryDocument[], target: Reference)
 
 /** Onde comprar: loja, categoria, preço na moeda, pacote, limite e reset. */
 export function ApiShopOffers({ offers, references }: { offers: ShopOffer[]; references: ReferenceIndex }) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
 
   return (
@@ -34,7 +33,7 @@ export function ApiShopOffers({ offers, references }: { offers: ShopOffer[]; ref
         return (
           <DataCard
             key={`${category.extId}-${index}`}
-            onClick={category.shop ? () => navigate(contentRoute(gameId, "shop", category.shop!)!) : undefined}
+            to={category.shop ? contentRoute(gameId, "shop", category.shop) : null}
             sx={{ p: 1.5, gap: 2, justifyContent: "space-between" }}
           >
             <Stack spacing={0.5} sx={{ minWidth: 0 }}>

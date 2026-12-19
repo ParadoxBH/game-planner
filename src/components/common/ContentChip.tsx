@@ -79,6 +79,8 @@ export function ContentChip({
           sobe para o card em volta, que costuma ter o próprio onClick. */}
       <Box
         {...(route ? { component: RouterLink, to: route } : {})}
+        // Num card que é link, a dica do conteúdo sem link próprio continua aparecendo.
+        data-above-link={!route && !disableLink ? "" : undefined}
         onClick={route ? (event: React.MouseEvent) => event.stopPropagation() : undefined}
         sx={{
           position: "relative",

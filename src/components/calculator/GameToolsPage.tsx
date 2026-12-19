@@ -7,14 +7,13 @@ import {
   Stack,
   Box
 } from "@mui/material";
-import { Navigate, useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, Navigate, useParams } from "react-router-dom";
 import { StyledContainer } from "../common/StyledContainer";
 import { usePlatform } from "../../hooks/usePlatform";
 import { TOOL_GROUPS, toolPath, toolsForGame, type GameTool, type ToolGroupId } from "./gameTools";
 
 /** Ferramentas do jogo, em seções por grupo; cada ferramenta usa o ícone do seu grupo. */
 export function GameToolsPage() {
-  const navigate = useNavigate();
   const { gameId } = useParams<{ gameId: string }>();
   const { isMobile } = usePlatform();
 
@@ -57,8 +56,9 @@ export function GameToolsPage() {
                     }}
                   >
                     <CardActionArea
-                      onClick={() => navigate(toolPath(gameId!, tool))}
-                      sx={{ flexGrow: 1, p: isMobile ? 1 : 2 }}
+                      component={RouterLink}
+                      to={toolPath(gameId!, tool)}
+                      sx={{ "&:hover": { color: "inherit" }, flexGrow: 1, p: isMobile ? 1 : 2 }}
                     >
                       <CardContent>
                         <Stack spacing={1} alignItems="center" textAlign="center">

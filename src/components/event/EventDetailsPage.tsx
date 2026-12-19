@@ -223,7 +223,7 @@ export function EventDetailsPage() {
               {related.shopCategories.content.map((category) => (
                 <DataCard
                   key={category.extId}
-                  onClick={category.shop ? () => navigate(contentRoute(gameId, "shop", category.shop!)!) : undefined}
+                  to={category.shop ? contentRoute(gameId, "shop", category.shop) : null}
                   sx={{ p: 1.5, justifyContent: "space-between", gap: 2 }}
                 >
                   <Stack sx={{ minWidth: 0 }}>
@@ -275,7 +275,7 @@ export function EventDetailsPage() {
               {related.locations.content.map((location) => (
                 <DataCard
                   key={location.extId}
-                  onClick={location.map ? () => navigate(contentRoute(gameId, "map", location.map!)!) : undefined}
+                  to={location.map ? contentRoute(gameId, "map", location.map) : null}
                   sx={{ p: 1.5, justifyContent: "space-between", gap: 2 }}
                 >
                   <Stack sx={{ minWidth: 0 }}>

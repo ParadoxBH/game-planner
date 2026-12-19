@@ -8,7 +8,7 @@ import { useAttributeDefinitions, useContentList, useListing, useListingFilters,
 import { chosenAttribute, type FilterValue, type FilterValues } from "../../api/query";
 import { useDebouncedValue } from "../../hooks/useDebouncedValue";
 import { useGameEditor } from "../../hooks/useGameAdmin";
-import { usePagination } from "../../hooks/usePagination";
+import { KEEP_FILTERS, usePagination } from "../../hooks/usePagination";
 import { usePlatform } from "../../hooks/usePlatform";
 import { useViewMode } from "../../hooks/useViewMode";
 import { categoryUrlFilters } from "../../utils/urlFilters";
@@ -32,10 +32,6 @@ export function ItemsPage() {
   const [viewMode, setViewMode] = useViewMode("items");
   const { canEdit } = useGameEditor(gameId);
   const [creating, setCreating] = useState(false);
-
-  useEffect(() => {
-    pages.setCriteria(categoryUrlFilters(urlCategory, subCategoryParam));
-  }, [urlCategory, subCategoryParam]);
 
   // A API devolve no máximo 200 por página.
   useEffect(() => {
@@ -77,9 +73,9 @@ export function ItemsPage() {
     [gameId, showPrices, rarities.data, itemCategories, attributes.data, listing.data, criteria],
   );
 
-  // A categoria fica na URL, para o link ser compartilhável; o resto, no estado da página.
+  // A categoria fica na URL, para o link ser compartilhável; o resto, o usePagination leva para a query.
   const changeFilter = (key: string, value: FilterValue) => {
-    if (key === "category") navigate(`/game/${gameId}/items/list/${value || "all"}`);
+    if (key === "category") navigate(`/game/${gameId}/items/list/${value || "all"}`, { state: KEEP_FILTERS });
     else pages.setCriteria({ [key]: value });
   };
 

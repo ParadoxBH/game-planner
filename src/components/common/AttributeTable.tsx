@@ -1,7 +1,8 @@
 import { Stack, Tooltip, Typography } from "@mui/material";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import type { AttributeDefinition, AttributeValue } from "../../api/content";
 import { listRowSx } from "../../theme/listRowSx";
+import { PLAIN_LINK_SX } from "./LinkOverlay";
 import { attributeName, formatAttributeValue } from "./attributes";
 
 const OTHERS = "Outros";
@@ -43,12 +44,11 @@ function sections(attributes: Record<string, AttributeValue>, definitions: Map<s
  * Clicar numa linha abre a listagem com tudo que tem o atributo, do maior para o menor valor.
  */
 export function AttributeTable({ gameId, resource, attributes, definitions }: AttributeTableProps) {
-  const navigate = useNavigate();
   const listPath = resource === "items" ? "items" : "entity";
 
-  const open = (key: string) => {
+  const listingRoute = (key: string) => {
     const criteria = encodeURIComponent(JSON.stringify({ attr: key }));
-    navigate(`/game/${gameId}/${listPath}/list/all?criteria=${criteria}`);
+    return `/game/${gameId}/${listPath}/list/all?criteria=${criteria}`;
   };
 
   return (
@@ -64,12 +64,13 @@ export function AttributeTable({ gameId, resource, attributes, definitions }: At
           {rows.map((row, index) => (
             <Tooltip key={row.key} title="Encontrar outros com o mesmo atributo" placement="left">
               <Stack
+                component={RouterLink}
+                to={listingRoute(row.key)}
                 direction="row"
                 alignItems="center"
                 justifyContent={"space-between"}
                 spacing={1}
-                onClick={() => open(row.key)}
-                sx={[listRowSx({ index, clickable: true }), { px: 1, py: 0.5, borderRadius: 0, "&:hover .attribute-name": { color: "primary.main" } }]}
+                sx={[PLAIN_LINK_SX, listRowSx({ index, clickable: true }), { px: 1, py: 0.5, borderRadius: 0, "&:hover .attribute-name": { color: "primary.main" } }]}
               >
                 <Typography className="attribute-name" variant="body2" sx={{ fontWeight: 600, textAlign: "start", transition: "color 0.2s" }}>
                   {attributeName(row.key, row.definition)}

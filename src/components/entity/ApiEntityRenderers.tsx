@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Box, Card, Chip, Stack, Tooltip, Typography } from "@mui/material";
 import { Inventory, Sell, ShoppingCart, Storefront, TravelExplore } from "@mui/icons-material";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import type { AttributeDefinition, CategoryDocument, EntityDocument, Rarity } from "../../api/content";
 import { contentRoute, currentMedia } from "../../api/references";
 import { formatAmount } from "../../utils/format";
@@ -9,6 +9,7 @@ import { AttributeHighlight, AttributeIconBadge } from "../common/AttributeHighl
 import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
+import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { LevelBadge } from "../common/LevelBadge";
 
 /** O que os renderers precisam além da entidade. */
@@ -100,17 +101,17 @@ interface ApiEntityCardProps {
 
 /** Card da listagem de entidades vindas da API. */
 export function ApiEntityCard({ entity, variant, view }: ApiEntityCardProps) {
-  const navigate = useNavigate();
   const color = entityRarityColor(view, entity);
   const iconId = entityIcon(entity);
   const hasShop = view.shopNpcs.has(entity.extId);
-  const open = () => navigate(entityRoute(view, entity));
   const highlight = highlightOf(view, entity);
 
   return (
     <Card
-      onClick={open}
+      component={RouterLink}
+      to={entityRoute(view, entity)}
       sx={{
+        ...PLAIN_LINK_SX,
         height: "100%",
         display: "flex",
         flexDirection: "column",
@@ -192,7 +193,6 @@ export function ApiEntityCard({ entity, variant, view }: ApiEntityCardProps) {
 }
 
 function EntityNameCell({ entity, view }: { entity: EntityDocument; view: EntityListView }) {
-  const navigate = useNavigate();
   return (
     <ContentLabel
       target={{ kind: "entity", extId: entity.extId }}
@@ -205,7 +205,6 @@ function EntityNameCell({ entity, view }: { entity: EntityDocument; view: Entity
           {highlightOf(view, entity)}
         </>
       }
-      onClick={() => navigate(entityRoute(view, entity))}
     />
   );
 }
@@ -216,12 +215,12 @@ export function entityListCells(entity: EntityDocument, view: EntityListView): R
 }
 
 export function ApiEntityIcon({ entity, view }: { entity: EntityDocument; view: EntityListView }) {
-  const navigate = useNavigate();
   return (
     <Tooltip title={`${entity.name} (${entity.extId})`}>
       <Box
-        onClick={() => navigate(entityRoute(view, entity))}
-        sx={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
+        component={RouterLink}
+        to={entityRoute(view, entity)}
+        sx={{ ...PLAIN_LINK_SX, position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
       >
         <ContentIcon mediaId={entityIcon(entity)} kind="entity" alt={entity.name} size={56} />
         <LevelBadge level={entity.level} />

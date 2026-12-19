@@ -16,7 +16,7 @@ import {
 import MapIcon from "@mui/icons-material/Map";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { Add, Edit } from "@mui/icons-material";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import { MAX_PAGE_SIZE, type MapDocument } from "../../api/content";
 import { useContentList, useGame } from "../../api/useContent";
 import { useGameAdmin } from "../../hooks/useGameAdmin";
@@ -30,14 +30,13 @@ import { MAP_PLACEHOLDER, mapThumbnail } from "./mapGeometry";
  */
 export const MapSelectorPage = () => {
   const { gameId = "" } = useParams<{ gameId: string }>();
-  const navigate = useNavigate();
   const game = useGame(gameId);
   const { isAdmin } = useGameAdmin(gameId);
   const maps = useContentList<MapDocument>(gameId, "maps", { size: MAX_PAGE_SIZE, sort: "name" });
   // undefined: formulário fechado; null: criando.
   const [editing, setEditing] = useState<MapDocument | null | undefined>(undefined);
 
-  const open = (map: MapDocument) => navigate(`/game/${gameId}/map/${encodeURIComponent(map.extId)}`);
+  const mapRoute = (map: MapDocument) => `/game/${gameId}/map/${encodeURIComponent(map.extId)}`;
 
   return (
     <StyledContainer
@@ -91,8 +90,9 @@ export const MapSelectorPage = () => {
                   }}
                 >
                   <CardActionArea
-                    onClick={() => open(map)}
-                    sx={{ flexGrow: 1, display: "flex", flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
+                    component={RouterLink}
+                    to={mapRoute(map)}
+                    sx={{ "&:hover": { color: "inherit" }, flexGrow: 1, display: "flex", flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start" }}
                   >
                     <CardMedia
                       component="img"
@@ -121,8 +121,9 @@ export const MapSelectorPage = () => {
                       fullWidth
                       variant="contained"
                       endIcon={<ChevronRightIcon />}
-                      onClick={() => open(map)}
-                      sx={{ borderRadius: 2.5, textTransform: "none", fontWeight: 800, py: 1.5 }}
+                      component={RouterLink}
+                      to={mapRoute(map)}
+                      sx={{ "&:hover": { color: "primary.contrastText" }, borderRadius: 2.5, textTransform: "none", fontWeight: 800, py: 1.5 }}
                     >
                       Abrir mapa
                     </Button>

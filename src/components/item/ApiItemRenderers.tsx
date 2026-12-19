@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Box, Card, Chip, Stack, Tooltip, Typography } from "@mui/material";
 import { Sell, ShoppingCart } from "@mui/icons-material";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams } from "react-router-dom";
 import type { AttributeDefinition, AttributeValue, CategoryDocument, ItemDocument, Rarity } from "../../api/content";
 import { contentRoute, currentMedia } from "../../api/references";
 import { formatAmount } from "../../utils/format";
@@ -10,6 +10,7 @@ import { attributeText } from "../common/attributes";
 import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
+import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { LevelBadge } from "../common/LevelBadge";
 
 /** O que os renderers precisam além do item. */
@@ -40,7 +41,6 @@ interface AttributeChipsProps {
 
 /** Atributos como chips; cada um abre a lista de itens e entidades que têm o mesmo atributo. */
 export function AttributeChips({ attributes, definitions, highlight }: AttributeChipsProps) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
   const entries = Object.entries(attributes).sort(([a], [b]) => Number(b === highlight) - Number(a === highlight));
   return (
@@ -51,10 +51,7 @@ export function AttributeChips({ attributes, definitions, highlight }: Attribute
           sx={key === highlight ? { bgcolor: "primary.main", color: "primary.contrastText" } : undefined}
           label={attributeLabel(key, value, definitions.get(key))}
           clickable
-          onClick={(event) => {
-            event.stopPropagation();
-            navigate(`/game/${gameId}/metadado/view/${encodeURIComponent(key)}`);
-          }}
+          {...{ component: RouterLink, to: `/game/${gameId}/metadado/view/${encodeURIComponent(key)}` }}
         />
       ))}
     </Stack>
@@ -113,10 +110,9 @@ interface ApiItemCardProps {
 
 /** Card da listagem de itens vindos da API. */
 export function ApiItemCard({ item, variant, view }: ApiItemCardProps) {
-  const navigate = useNavigate();
   const color = rarityColorOf(view, item);
   const iconId = currentMedia(item.media, "icon");
-  const open = () => navigate(itemRoute(view, item));
+  const link = { component: RouterLink, to: itemRoute(view, item) };
   const highlight =
     view.highlightAttribute && view.highlightAttribute in item.attributes ? (
       <AttributeHighlight
@@ -141,7 +137,7 @@ export function ApiItemCard({ item, variant, view }: ApiItemCardProps) {
       }}
     >
       {variant === "compact" ? (
-        <Stack alignItems="center" spacing={1.5} sx={{ p: 2, textAlign: "center", cursor: "pointer" }} onClick={open}>
+        <Stack alignItems="center" spacing={1.5} sx={{ p: 2, textAlign: "center", ...PLAIN_LINK_SX }} {...link}>
           <IconFrame size={80} color={color}>
             <ContentIcon mediaId={iconId} kind="item" alt={item.name} size={64} />
             <LevelBadge level={item.level} />
@@ -153,7 +149,7 @@ export function ApiItemCard({ item, variant, view }: ApiItemCardProps) {
         </Stack>
       ) : (
         <Stack spacing={1.5} sx={{ p: 2, flex: 1 }}>
-          <Stack direction="row" spacing={2} alignItems="center" sx={{ cursor: "pointer" }} onClick={open}>
+          <Stack direction="row" spacing={2} alignItems="center" sx={PLAIN_LINK_SX} {...link}>
             <IconFrame size={64} color={color}>
               <ContentIcon mediaId={iconId} kind="item" alt={item.name} size={52} />
               <LevelBadge level={item.level} />
@@ -192,14 +188,12 @@ export function ApiItemCard({ item, variant, view }: ApiItemCardProps) {
 }
 
 function ItemNameCell({ item, view }: { item: ItemDocument; view: ItemListView }) {
-  const navigate = useNavigate();
   return (
     <ContentLabel
       target={{ kind: "item", extId: item.extId }}
       resolved={{ kind: "item", extId: item.extId, resolvedKind: "item", name: item.name, iconMediaId: currentMedia(item.media, "icon") }}
       level={item.level}
       rarityColor={rarityColorOf(view, item)}
-      onClick={() => navigate(itemRoute(view, item))}
     />
   );
 }
@@ -216,7 +210,6 @@ function ItemAttributesCell({ item, view }: { item: ItemDocument; view: ItemList
 }
 
 function ItemCategoriesCell({ item, view }: { item: ItemDocument; view: ItemListView }) {
-  const navigate = useNavigate();
   return (
     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
       {item.categories.map((id) => {
@@ -228,7 +221,8 @@ function ItemCategoriesCell({ item, view }: { item: ItemDocument; view: ItemList
             label={category?.name ?? id}
             size="small"
             avatar={iconId ? <ContentIcon mediaId={iconId} kind="category" size={16} /> : undefined}
-            onClick={() => navigate(contentRoute(view.gameId, "category", id)!)}
+            component={RouterLink}
+            to={contentRoute(view.gameId, "category", id)!}
             clickable
           />
         );
@@ -248,12 +242,12 @@ export function itemListCells(item: ItemDocument, view: ItemListView): ReactNode
 }
 
 export function ApiItemIcon({ item, view }: { item: ItemDocument; view: ItemListView }) {
-  const navigate = useNavigate();
   return (
     <Tooltip title={item.name}>
       <Box
-        onClick={() => navigate(itemRoute(view, item))}
-        sx={{ position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
+        component={RouterLink}
+        to={itemRoute(view, item)}
+        sx={{ ...PLAIN_LINK_SX, position: "relative", width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
       >
         <ContentIcon mediaId={currentMedia(item.media, "icon")} kind="item" alt={item.name} size={56} />
         <LevelBadge level={item.level} />

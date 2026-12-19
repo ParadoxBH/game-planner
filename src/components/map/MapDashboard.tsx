@@ -1,3 +1,4 @@
+import { Link as RouterLink } from "react-router-dom";
 import { useMemo } from "react";
 import { Avatar, Button, Grid, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
@@ -44,7 +45,7 @@ interface MapDashboardProps {
   availableViews: string[];
   onSwitchToMap: () => void;
   /** Filtro da URL (?entity= ou ?item=): em vez da visão geral, mostra onde esse conteúdo aparece. */
-  focus?: MapFocus & { name: string | null; onOpen: () => void; onClear: () => void };
+  focus?: MapFocus & { name: string | null; to: string; onClear: () => void };
 }
 
 /**
@@ -104,7 +105,7 @@ export const MapDashboard = ({ gameId, map, markers, locations, categoryNames, a
         label={`Onde aparece em ${map.name}: cada local com quantidade, chance, reaparecimento e condições.`}
         actionsEnd={
           <Stack direction="row" spacing={1} sx={{ flex: isMobile ? 1 : undefined }}>
-            <Button variant="outlined" size="small" startIcon={<LaunchIcon />} onClick={focus.onOpen} sx={buttonSx}>
+            <Button variant="outlined" size="small" startIcon={<LaunchIcon />} component={RouterLink} to={focus.to} sx={buttonSx}>
               Detalhar
             </Button>
             <Button variant="outlined" size="small" startIcon={<FilterAltOffIcon />} onClick={focus.onClear} sx={buttonSx}>

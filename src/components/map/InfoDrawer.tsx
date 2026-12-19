@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { CircularProgress, Stack, Typography } from "@mui/material";
 import InventoryIcon from "@mui/icons-material/Inventory";
 import MapIcon from "@mui/icons-material/Map";
@@ -167,7 +167,6 @@ function MapOccurrences({
 }
 
 function EntityPanel({ gameId, id, onPush, onSelectMap }: PanelProps) {
-  const navigate = useNavigate();
   const details = useContentDetails<EntityDocument, EntityRelated>(gameId, "entities", id);
   const references = useMemo(() => new ReferenceIndex(details.data?.references), [details.data]);
   if (!details.data) return <PanelState error={details.error} id={id} />;
@@ -183,7 +182,7 @@ function EntityPanel({ gameId, id, onPush, onSelectMap }: PanelProps) {
             {related.shops.content.map((shop) => (
               <DataCard
                 key={shop.extId}
-                onClick={() => navigate(contentRoute(gameId, "shop", shop.extId)!)}
+                to={contentRoute(gameId, "shop", shop.extId)}
                 sx={{ p: 1.5, justifyContent: "space-between" }}
               >
                 <Typography variant="body2" fontWeight={600}>

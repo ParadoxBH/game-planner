@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { Alert, Box, Button, Card, CircularProgress, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import { Add, Delete, Edit, Visibility } from "@mui/icons-material";
 import { ApiError } from "../../api/ApiError";
@@ -15,6 +15,7 @@ import { AdminGate } from "../common/AdminGate";
 import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
+import { LINK_OVERLAY_CONTAINER_SX, LinkOverlay, PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { ListingDataView } from "../common/ListingDataView";
 import { QueryBuilder } from "../common/QueryBuilder";
 import { StyledContainer } from "../common/StyledContainer";
@@ -43,7 +44,6 @@ interface CategoryActions {
 
 /** Visualizar, editar e apagar. Os cliques não chegam ao card, que também abre a categoria. */
 function CategoryActionButtons({ category, gameId, actions }: { category: CategoryDocument; gameId: string; actions: CategoryActions }) {
-  const navigate = useNavigate();
   const act = (handler: () => void) => (event: React.MouseEvent) => {
     event.stopPropagation();
     handler();
@@ -51,7 +51,12 @@ function CategoryActionButtons({ category, gameId, actions }: { category: Catego
   return (
     <Stack direction="row" spacing={0.5}>
       <Tooltip title="Visualizar">
-        <IconButton size="small" onClick={act(() => navigate(categoryRoute(gameId, category)))}>
+        <IconButton
+          size="small"
+          component={RouterLink}
+          to={categoryRoute(gameId, category)}
+          onClick={(event: React.MouseEvent) => event.stopPropagation()}
+        >
           <Visibility fontSize="small" />
         </IconButton>
       </Tooltip>
@@ -86,6 +91,7 @@ function CategoryCard({
     <Card
       onClick={() => navigate(categoryRoute(gameId, category))}
       sx={{
+        ...LINK_OVERLAY_CONTAINER_SX,
         height: "100%",
         cursor: "pointer",
         borderRadius: 1,
@@ -113,6 +119,7 @@ function CategoryCard({
           <CategoryActionButtons category={category} gameId={gameId} actions={actions} />
         </Stack>
       </Stack>
+      <LinkOverlay to={categoryRoute(gameId, category)} label={category.name} />
     </Card>
   );
 }
@@ -126,8 +133,7 @@ function PrimaryChip() {
   );
 }
 
-function CategoryNameCell({ category, gameId }: { category: CategoryDocument; gameId: string }) {
-  const navigate = useNavigate();
+function CategoryNameCell({ category }: { category: CategoryDocument }) {
   return (
     <ContentLabel
       target={{ kind: "category", extId: category.extId }}
@@ -138,14 +144,13 @@ function CategoryNameCell({ category, gameId }: { category: CategoryDocument; ga
         name: category.name,
         iconMediaId: currentMedia(category.media, "icon"),
       }}
-      onClick={() => navigate(categoryRoute(gameId, category))}
     />
   );
 }
 
 function categoryListCells(category: CategoryDocument, gameId: string, actions: CategoryActions): ReactNode[] {
   return [
-    <CategoryNameCell key="name" category={category} gameId={gameId} />,
+    <CategoryNameCell key="name" category={category} />,
     <Stack key="appliesTo" direction="row" spacing={0.5}>
       <DataChip label={APPLIES_TO_LABELS[category.appliesTo]} />
       {category.primary && <PrimaryChip />}
@@ -158,12 +163,12 @@ function categoryListCells(category: CategoryDocument, gameId: string, actions: 
 }
 
 function CategoryIconItem({ category, gameId }: { category: CategoryDocument; gameId: string }) {
-  const navigate = useNavigate();
   return (
     <Tooltip title={`${category.name} (${category.extId})`}>
       <Box
-        onClick={() => navigate(categoryRoute(gameId, category))}
-        sx={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
+        component={RouterLink}
+        to={categoryRoute(gameId, category)}
+        sx={{ ...PLAIN_LINK_SX, width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", p: 1, cursor: "pointer" }}
       >
         <ContentIcon mediaId={currentMedia(category.media, "icon")} kind="category" alt={category.name} size={56} />
       </Box>

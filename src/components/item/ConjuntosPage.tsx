@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { Box, Button, Card, CircularProgress, Stack, Typography } from "@mui/material";
 import { Add } from "@mui/icons-material";
 import { ApiError } from "../../api/ApiError";
@@ -22,6 +22,7 @@ import { usePlatform } from "../../hooks/usePlatform";
 import { ContentIcon } from "../common/ContentIcon";
 import { ListingDataView } from "../common/ListingDataView";
 import { QueryBuilder } from "../common/QueryBuilder";
+import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { StyledContainer } from "../common/StyledContainer";
 import { CollectionFormDialog } from "./CollectionFormDialog";
 import { CollectionProgress } from "./CollectionProgress";
@@ -125,8 +126,11 @@ export function ConjuntosPage() {
             const progress = progressByCollection.get(collection.extId) ?? NO_PROGRESS;
             return (
               <Card
-                onClick={() => navigate(contentRoute(gameId, "collection", collection.extId)!)}
+                component={RouterLink}
+                to={contentRoute(gameId, "collection", collection.extId)!}
                 sx={{
+                  ...PLAIN_LINK_SX,
+                  display: "block",
                   height: "100%",
                   cursor: "pointer",
                   borderRadius: 1,

@@ -72,7 +72,10 @@ export function RoutesPage() {
                 title={(gameId) => `Itens de ${gameId}`}
                 label="Escolha uma categoria para explorar os itens."
                 allLabel="Todos os itens"
-                searchPlaceholder="Pesquisar categorias..."
+                optionsLabel="Categorias"
+                resultsLabel="Itens"
+                searchPlaceholder="Pesquisar itens e categorias..."
+                emptyResultsMessage="Nenhum item encontrado."
                 emptyMessage="Nenhuma categoria encontrada."
                 unit={["item", "itens"]}
               />
@@ -93,7 +96,10 @@ export function RoutesPage() {
                 title={(gameId) => `Receitas de ${gameId}`}
                 label="Escolha uma bancada para explorar as receitas."
                 allLabel="Todas as receitas"
-                searchPlaceholder="Pesquisar bancadas..."
+                optionsLabel="Bancadas"
+                resultsLabel="Receitas"
+                searchPlaceholder="Pesquisar receitas e bancadas..."
+                emptyResultsMessage="Nenhuma receita encontrada."
                 emptyMessage="Nenhuma bancada encontrada."
                 unit={["receita", "receitas"]}
               />
@@ -115,7 +121,10 @@ export function RoutesPage() {
                 title={(gameId) => `Entidades de ${gameId}`}
                 label="Escolha uma categoria para explorar as entidades."
                 allLabel="Todas as entidades"
-                searchPlaceholder="Pesquisar categorias..."
+                optionsLabel="Categorias"
+                resultsLabel="Entidades"
+                searchPlaceholder="Pesquisar entidades e categorias..."
+                emptyResultsMessage="Nenhuma entidade encontrada."
                 emptyMessage="Nenhuma categoria encontrada."
                 unit={["entidade", "entidades"]}
               />

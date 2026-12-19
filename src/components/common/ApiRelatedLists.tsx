@@ -1,5 +1,5 @@
 import { Stack, Typography } from "@mui/material";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type {
   CollectionGroupDocument,
   EntityDocument,
@@ -15,7 +15,6 @@ import { DataChip } from "./DataChip";
 
 /** Entidades que dropam o alvo, com a quantidade e a chance de cada entrada. */
 export function ApiDroppedBy({ entities, target }: { entities: EntityDocument[]; target: Reference }) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
 
   return (
@@ -23,7 +22,7 @@ export function ApiDroppedBy({ entities, target }: { entities: EntityDocument[];
       {entities.map((entity) => (
         <DataCard
           key={entity.extId}
-          onClick={() => navigate(contentRoute(gameId, "entity", entity.extId)!)}
+          to={contentRoute(gameId, "entity", entity.extId)}
           sx={{ p: 1.5, gap: 2 }}
         >
           <ContentChip
@@ -72,7 +71,6 @@ export function ApiRequiredBy({ entities, target }: { entities: EntityDocument[]
 
 /** Códigos de resgate que dão o alvo, com validade. */
 export function ApiRewardCodes({ codes, target }: { codes: RedemptionCodeDocument[]; target: Reference }) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
   const today = isoDate();
 
@@ -84,7 +82,7 @@ export function ApiRewardCodes({ codes, target }: { codes: RedemptionCodeDocumen
         return (
           <DataCard
             key={code.extId}
-            onClick={() => navigate(contentRoute(gameId, "redemption_code", code.extId)!)}
+            to={contentRoute(gameId, "redemption_code", code.extId)}
             sx={{ p: 1.5, gap: 1, justifyContent: "space-between" }}
           >
             <Stack>
@@ -105,7 +103,6 @@ export function ApiRewardCodes({ codes, target }: { codes: RedemptionCodeDocumen
 
 /** Grupos de coleção de que o conteúdo faz parte. */
 export function ApiCollectionGroups({ groups, references }: { groups: CollectionGroupDocument[]; references: ReferenceIndex }) {
-  const navigate = useNavigate();
   const { gameId = "" } = useParams<{ gameId: string }>();
 
   return (
@@ -113,7 +110,7 @@ export function ApiCollectionGroups({ groups, references }: { groups: Collection
       {groups.map((group) => (
         <DataCard
           key={group.extId}
-          onClick={group.collections[0] ? () => navigate(contentRoute(gameId, "collection", group.collections[0])!) : undefined}
+          to={group.collections[0] ? contentRoute(gameId, "collection", group.collections[0]) : null}
           sx={{ p: 1.5, gap: 1.5 }}
         >
           {/* O ícone do grupo; sem ele, o do conjunto. */}
