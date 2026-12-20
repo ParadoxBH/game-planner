@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type LayoutNode, type ListQuery, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
+import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type LayoutNode, type ListQuery, type LocationDocument, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
 import { useEventFilter } from "../context/EventFilterContext";
 import { and, inActiveEvents, listingSort, listingWhere, rule, type FilterValues, type QueryGroup } from "./query";
 
@@ -81,6 +81,22 @@ export function useListing<T>(
     },
     enabled: Boolean(gameId) && (options.enabled ?? true),
     placeholderData: keepPreviousData,
+  });
+}
+
+/** Todos os locais de um mapa, com o filtro global de eventos ativos. Passam de uma página no mundo procedural. */
+export function useMapLocations(gameId: string | undefined, mapId: string | undefined) {
+  const client = useQueryClient();
+  const { activeEventIds } = useEventFilter();
+  return useQuery({
+    queryKey: ["content", gameId, "locations", "map", mapId, activeEventIds],
+    queryFn: async ({ signal }) => {
+      const schema = await client.ensureQueryData(listingFiltersQuery(gameId!, "locations"));
+      const where = and(schema.activeEvents && inActiveEvents(activeEventIds), rule("map", "equal", mapId!));
+      return contentApi.listAll<LocationDocument>(gameId!, "locations", { where }, signal);
+    },
+    enabled: Boolean(gameId && mapId),
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[4] === mapId ? previous : undefined),
   });
 }
 

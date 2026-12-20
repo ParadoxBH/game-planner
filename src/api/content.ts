@@ -812,6 +812,14 @@ export const contentApi = {
     });
   },
 
+  /** A listagem inteira, página por página. Para conjuntos limitados por um filtro, como os locais de um mapa. */
+  async listAll<T>(gameId: string, resource: ContentResource, query: Omit<ListQuery, "page" | "size" | "references">, signal?: AbortSignal): Promise<T[]> {
+    const page = (number: number) => contentApi.list<T>(gameId, resource, { ...query, page: number, size: MAX_PAGE_SIZE }, signal);
+    const first = await page(0);
+    const others = await Promise.all(Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, index) => page(index + 1)));
+    return [first, ...others].flatMap((each) => each.content);
+  },
+
   /** Busca e filtros de tela da listagem, com as opções do jogo: o que a barra acima da lista desenha. */
   listingFilters(gameId: string, resource: ContentResource, signal?: AbortSignal) {
     return apiRequest<ListingSchema>(`${gamePath(gameId)}/${resource}/query/filters`, { signal });

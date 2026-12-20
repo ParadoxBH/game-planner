@@ -65,7 +65,7 @@ import {
   type ShortcutDocument,
 } from "../../api/content";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
-import { useContentDocument, useContentList, useGame, useListing, useMapLayouts, useMapMarkers, useSpawnRules } from "../../api/useContent";
+import { useContentDocument, useContentList, useGame, useListing, useMapLayouts, useMapLocations, useMapMarkers, useSpawnRules } from "../../api/useContent";
 import { flattenNodes, layoutAttributeKeys, placeOccupant, resolveLayout } from "../../domain/mapLayout/layout";
 import { and, rule } from "../../api/query";
 import { useEventFilter } from "../../context/EventFilterContext";
@@ -483,12 +483,7 @@ export const MapView = () => {
   const layout = useMemo(() => resolveLayout(mapLayouts.data, selectedMapId), [mapLayouts.data, selectedMapId]);
   const layoutKeys = useMemo(() => layoutAttributeKeys(layout?.nodes), [layout]);
   const markers = useMapMarkers(gameId, selectedMapId, markerFilter, layoutKeys);
-  const locations = useListing<LocationDocument>(
-    gameId,
-    "locations",
-    { size: MAX_PAGE_SIZE, where: and(selectedMapId && rule("map", "equal", selectedMapId)) },
-    { enabled: Boolean(selectedMapId) },
-  );
+  const locations = useMapLocations(gameId, selectedMapId);
   // Atalhos com alguma ponta neste mapa; as referências dão nome aos requisitos no popup.
   const shortcuts = useListing<ShortcutDocument>(
     gameId,
@@ -504,7 +499,7 @@ export const MapView = () => {
   const filterEntity = useContentDocument<EntityDocument>(gameId, "entities", filterEntityId);
 
   const markerList = markers.data?.content ?? EMPTY_MARKERS;
-  const locationList = locations.data?.content ?? EMPTY_LOCATIONS;
+  const locationList = locations.data ?? EMPTY_LOCATIONS;
   const shortcutList = shortcuts.data?.content ?? EMPTY_SHORTCUTS;
   const shortcutReferences = useMemo(() => new ReferenceIndex(shortcuts.data?.references), [shortcuts.data]);
   // Como os marcadores, regra de evento só vale com um dos eventos ativos; com ?item= ou ?entity=, só a do filtro.
@@ -1446,7 +1441,13 @@ export const MapView = () => {
             gameId={gameId}
             map={selectedMap}
             markers={markerList}
+            rules={zoneRules}
             locations={locationList}
+            loadingLocations={locations.isPending}
+            loadingOccupants={markers.isPending || spawnRules.isPending}
+            error={locations.error ?? markers.error ?? spawnRules.error}
+            truncated={Boolean(markers.data?.truncated || spawnRules.data?.truncated)}
+            locationId={searchParams.get("location")}
             categoryNames={categoryNames}
             availableViews={availableViews}
             onSwitchToMap={() => setViewMode("map")}

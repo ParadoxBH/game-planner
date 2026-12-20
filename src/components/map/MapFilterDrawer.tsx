@@ -34,10 +34,13 @@ export const UNCATEGORIZED = "desconhecido";
 const TYPE_LABELS: Record<string, string> = {
   spawn: "Pontos de spawn",
   shortcut: "Atalhos",
+  zone: "Zonas",
   region: "Regiões",
   biome: "Biomas",
   poi: "Pontos de interesse",
   dungeon: "Masmorras",
+  cave: "Cavernas",
+  structure: "Estruturas",
   spawner: "Geradores de criaturas",
   location: "Localizações",
 };
