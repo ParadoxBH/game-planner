@@ -18,7 +18,7 @@ import {
   type MarkerOccupant,
   type ShopDocument,
 } from "../../api/content";
-import { currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
+import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
 import { useContentList } from "../../api/useContent";
 import {  } from "../../api/query";
 import { usePlatform } from "../../hooks/usePlatform";
@@ -231,6 +231,7 @@ export const MapDashboard = ({ gameId, map, markers, locations, categoryNames, a
                   return (
                     <Grid size={isMobile ? 12 : 6} key={location.extId}>
                       <DataCard
+                        to={contentRoute(gameId, "location", location.extId)}
                         sx={{
                           height: "100%",
                           p: dtSpacing.cardPadding,

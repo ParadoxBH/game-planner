@@ -28,6 +28,7 @@ import { RaritiesPage } from "./components/rarity/RaritiesPage";
 import { AttributesPage } from "./components/attribute/AttributesPage";
 import { GameSettingsPage } from "./components/game/GameSettingsPage";
 import { MetadataDetailsPage } from "./components/item/MetadataDetailsPage";
+import { LocationDetailsPage } from "./components/location/LocationDetailsPage";
 import { LoginPage } from "./components/auth/LoginPage";
 import { ToolsPage } from "./components/tools/ToolsPage";
 
@@ -132,6 +133,7 @@ export function RoutesPage() {
           />
           <Route path="entity/list/:category?" element={<EntityPage />} />
           <Route path="entity/view/:entityId" element={<EntityDetailsPage />} />
+          <Route path="locations/view/:locationId" element={<LocationDetailsPage />} />
           <Route path="shops/list/:category?" element={<ShopsPage />} />
           <Route path="events" element={<EventsPage />} />
           <Route path="events/view/:eventId" element={<EventDetailsPage />} />

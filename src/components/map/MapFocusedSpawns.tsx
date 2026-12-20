@@ -3,7 +3,7 @@ import { Alert, CircularProgress, Grid, Stack, Typography } from "@mui/material"
 import { useTheme } from "@mui/material/styles";
 import PlaceIcon from "@mui/icons-material/Place";
 import { MAX_PAGE_SIZE, type LocationDocument, type Reference, type SpawnPointDocument } from "../../api/content";
-import { ReferenceIndex } from "../../api/references";
+import { contentRoute, ReferenceIndex } from "../../api/references";
 import { useContentDocuments, useContentList } from "../../api/useContent";
 import { and, rule } from "../../api/query";
 import { formatChance, formatRange } from "../../utils/format";
@@ -115,6 +115,7 @@ export function MapFocusedSpawns({ gameId, mapId, focus }: MapFocusedSpawnsProps
                 return (
                   <Grid size={{ xs: 12, md: 6 }} key={group.locationId || "sem-local"}>
                     <DataCard
+                      to={group.location ? contentRoute(gameId, "location", group.location.extId) : null}
                       sx={{ height: "100%", p: dtSpacing.cardPadding, flexDirection: "column", alignItems: "stretch", gap: 1, borderRadius: dtRadius }}
                     >
                       <Stack direction="row" spacing={1} alignItems="center">

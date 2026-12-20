@@ -454,6 +454,14 @@ export interface EntityRelated {
   variants: ContentPage<EntityDocument>;
 }
 
+/** Relações do detalhe de local. */
+export interface LocationRelated {
+  /** Pontos ligados ao local pelo código e os que têm a posição dentro da área dele. */
+  spawnPoints: ContentPage<SpawnPointDocument>;
+  /** Locais dentro deste. */
+  children: ContentPage<LocationDocument>;
+}
+
 /** Relações do detalhe de receita. */
 export interface RecipeRelated {
   soldIn: ContentPage<ShopCategoryDocument>;

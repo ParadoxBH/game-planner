@@ -49,28 +49,11 @@ import {
 } from "../common/formValues";
 import { IconUploadField } from "../common/IconUploadField";
 import { StyledDialog } from "../common/StyledDialog";
+import { LOCATION_TYPE_LABELS, LOCATION_TYPES } from "../location/locationLabels";
 import { DataTypeIcon } from "../DataTypeIcon";
 import { SpawnConditionsField } from "./SpawnConditionsField";
 
 /** Tipos de local em uso nos jogos; o campo aceita um tipo novo digitado. */
-const LOCATION_TYPES = [
-  "poi",
-  "location",
-  "biome",
-  "region",
-  "dungeon",
-  "spawner",
-];
-
-const LOCATION_TYPE_LABELS: Record<string, string> = {
-  poi: "Ponto de interesse",
-  location: "Localização",
-  biome: "Bioma",
-  region: "Região",
-  dungeon: "Masmorra",
-  spawner: "Gerador",
-};
-
 /** Como o ponto volta depois de coletado; o mapa usa isso na contagem de respawn. */
 const RESPAWN_MODES = [
   { value: "", label: "Não informado" },

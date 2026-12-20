@@ -1,14 +1,5 @@
 import { useMemo, useState, useEffect, type ReactNode } from "react";
-import {
-  Box,
-  Breadcrumbs,
-  Button,
-  Divider,
-  Grid,
-  Stack,
-  Typography,
-  useTheme,
-} from "@mui/material";
+import { Breadcrumbs, Button, Divider, Grid, Stack, Typography } from "@mui/material";
 import {
   Map as MapIcon,
   Launch as LaunchIcon,
@@ -16,29 +7,28 @@ import {
   ArrowBack as ArrowBackIcon,
   NavigateNext as NavigateNextIcon,
 } from "@mui/icons-material";
-import { MapContainer, ImageOverlay, TileLayer, CircleMarker, Polygon, Tooltip, Rectangle, useMap, useMapEvents } from "react-leaflet";
 import { Link as RouterLink, useParams } from "react-router-dom";
-import { MAX_PAGE_SIZE, type LocationDocument, type MapDocument, type SpawnPointDocument, type Reference } from "../../api/content";
-import type { ReferenceIndex } from "../../api/references";
+import { MAX_PAGE_SIZE, type LocationDocument, type MapDocument, type SpawnPointDocument } from "../../api/content";
+import { contentRoute, ReferenceIndex } from "../../api/references";
 import { and, rule } from "../../api/query";
 import { useContentList, useListing } from "../../api/useContent";
-import { parseWKTAreas, parseWKTPoint } from "../../utils/wkt";
+import { focusEntry, groupOccurrences, isFocusTarget, type Occurrence, type OccurrenceFocus } from "../location/occurrences";
+import { LocationCard } from "../location/LocationCard";
+import { MiniMapPreview } from "../map/MiniMapPreview";
 import { ruleZones } from "../map/zoneOccupants";
 import { usePlatform } from "../../hooks/usePlatform";
 import { formatChance, formatRange } from "../../utils/format";
-import { getPublicUrl } from "../../utils/pathUtils";
 import { ContentReferences } from "./ContentLabel";
 import { DataCard } from "./DataCard";
 import { DataChip } from "./DataChip";
 import { DetainItem } from "./DetainItem";
-import { createMapCRS, leafletBounds, mapImageUrl, pointLatLng } from "../map/mapGeometry";
 import { respawnLabel } from "../map/MapSpawnPopup";
 import { SpawnConditionList } from "../map/SpawnConditions";
 
 interface SpawnPointsByMapProps {
   points: SpawnPointDocument[];
   /** Filtro aplicado ao abrir o mapa: ?item=codigo ou ?entity=codigo. Sem ele, abre o mapa sem filtro. */
-  filter?: { param: "item" | "entity"; value: string };
+  filter?: OccurrenceFocus;
   references: ReferenceIndex;
   label?: string;
   startIcon?: ReactNode;
@@ -53,253 +43,70 @@ interface MapGroup {
   points: SpawnPointDocument[];
 }
 
-function MapResizeHandler() {
-  const map = useMapEvents({});
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      map.invalidateSize();
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [map]);
-  return null;
-}
-
 const EMPTY_LOCATIONS: LocationDocument[] = [];
+/** Pontos sem mapa ficam juntos: cada local deles já tem o próprio card. */
+const NO_MAP = "";
+/** Cards de local mostrados antes do "Mostrar todos". */
+const FIRST_CARDS = 12;
+/** Ocorrências descritas num card de local; as demais estão na tela dele. */
+const CARD_OCCURRENCES = 3;
+/** Até quantos outros conteúdos do ponto cabem no card de local; acima disso, só a contagem. */
+const CARD_OTHERS = 6;
 
-/** As zonas onde valem os pontos sem posição (peixe que nasce num lago): pelo local ou pela categoria de local. */
-function zonesOfPoints(points: SpawnPointDocument[], locations: LocationDocument[]): LocationDocument[] {
-  const ids = new Set(points.filter((point) => !point.position).flatMap((point) => ruleZones(point, locations)));
-  return locations.filter((location) => ids.has(location.extId) && location.area);
-}
-
-/** Enquadra o mini-mapa no que foi desenhado (pontos e zonas), uma vez, depois de montar. */
-function FitToShapes({ latlngs }: { latlngs: [number, number][] }) {
-  const map = useMap();
-  useEffect(() => {
-    if (latlngs.length === 0) return;
-    const timer = setTimeout(() => map.fitBounds(latlngs, { padding: [24, 24], maxZoom: map.getZoom() + 2 }), 200);
-    return () => clearTimeout(timer);
-  }, [map, latlngs]);
-  return null;
-}
-
-function MiniMapPreview({
-  mapDoc,
-  points,
-  references,
-  filter,
-  locations,
-}: {
-  mapDoc: MapDocument;
+/** As ocorrências de um local; sem um local único (várias zonas ou só posições no mapa), `locationIds` diz quais. */
+interface LocationGroup {
+  key: string;
+  locationIds: string[];
   points: SpawnPointDocument[];
-  references: ReferenceIndex;
-  filter?: { param: "item" | "entity"; value: string };
-  /** Locais do mapa: as zonas das regras sem posição são desenhadas. */
-  locations: LocationDocument[];
-}) {
-  const theme = useTheme();
-  const bounds = useMemo(() => leafletBounds(mapDoc), [mapDoc]);
-  const crs = useMemo(() => createMapCRS(bounds, mapDoc.tiles), [bounds, mapDoc.tiles]);
-  const singleImageUrl = mapImageUrl(mapDoc);
-
-  const validPoints = useMemo(() => points.filter((p) => Boolean(p.position)), [points]);
-  const positions = useMemo(() => validPoints.map((p) => pointLatLng(p.position!)), [validPoints]);
-  const zones = useMemo(() => zonesOfPoints(points, locations), [points, locations]);
-  // Cada zona em latlng: polígonos (com furos) ou um ponto.
-  const zoneShapes = useMemo(
-    () =>
-      zones.map((zone) => {
-        const area = zone.area!;
-        if (area.trim().toUpperCase().startsWith("POINT")) {
-          const [x, y] = parseWKTPoint(area);
-          return { zone, point: [y, x] as [number, number], polygons: null };
-        }
-        const polygons = parseWKTAreas(area).map((polygon) => polygon.map((ring) => ring.map(([x, y]) => [y, x] as [number, number])));
-        return { zone, point: null, polygons };
-      }),
-    [zones],
-  );
-  const shapeLatLngs = useMemo(
-    () => [
-      ...positions,
-      ...zoneShapes.flatMap((shape) => (shape.point ? [shape.point] : shape.polygons!.flatMap((polygon) => polygon[0] ?? []))),
-    ],
-    [positions, zoneShapes],
-  );
-
-  const center = useMemo(() => {
-    if (positions.length > 0) {
-      const avgLat = positions.reduce((s, p) => s + p[0], 0) / positions.length;
-      const avgLng = positions.reduce((s, p) => s + p[1], 0) / positions.length;
-      return [avgLat, avgLng] as [number, number];
-    }
-    return [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2] as [number, number];
-  }, [positions, bounds]);
-
-  if (validPoints.length === 0 && zoneShapes.length === 0) {
-    return (
-      <Box sx={{ p: 2, bgcolor: "rgba(255,255,255,0.03)", borderRadius: 2, border: "1px dashed", borderColor: "divider", textAlign: "center" }}>
-        <Typography variant="caption" color="text.secondary">
-          {points.some((point) => !point.position)
-            ? "Aparece numa zona que ainda não foi desenhada neste mapa."
-            : "Ocorrência sem coordenadas geográficas fixas no mapa."}
-        </Typography>
-      </Box>
-    );
-  }
-
-  return (
-    <Box
-      sx={{
-        height: 260,
-        width: "100%",
-        borderRadius: theme.designTokens?.borderRadius ?? 2,
-        overflow: "hidden",
-        border: 1,
-        borderColor: "divider",
-        position: "relative",
-      }}
-    >
-      <MapContainer
-        crs={crs}
-        bounds={bounds as any}
-        center={center}
-        zoom={mapDoc.minZoom ?? 0}
-        scrollWheelZoom={false}
-        style={{ height: "100%", width: "100%" }}
-      >
-        <MapResizeHandler />
-        {mapDoc.mapType === "single" && singleImageUrl && (
-          <ImageOverlay url={getPublicUrl(singleImageUrl)} bounds={bounds as any} />
-        )}
-        {mapDoc.mapType === "tile" && (mapDoc.urlPattern ?? mapDoc.imageUrl) && (
-          <TileLayer url={getPublicUrl(mapDoc.urlPattern ?? mapDoc.imageUrl)} noWrap={true} />
-        )}
-        {mapDoc.mapType === "layered" && mapDoc.urlPattern && (
-          <ImageOverlay url={getPublicUrl(mapDoc.urlPattern.replace("{layer}", "0"))} bounds={bounds as any} />
-        )}
-        {mapDoc.mapType === "procedural" && (
-          <Rectangle bounds={bounds as any} pathOptions={{ color: "#1a237e", fillColor: "#1a237e", fillOpacity: 1 }} />
-        )}
-
-        <FitToShapes latlngs={shapeLatLngs} />
-        {zoneShapes.map(({ zone, point, polygons }) => {
-          const name = zone.name ?? zone.extId;
-          const style = { color: theme.palette.primary.main, fillColor: theme.palette.primary.main, fillOpacity: 0.35, weight: 2 };
-          const label = (
-            <Tooltip sticky>
-              <Typography variant="body2" fontWeight={700}>
-                {name}
-              </Typography>
-            </Tooltip>
-          );
-          return point ? (
-            <CircleMarker key={zone.extId} center={point} radius={10} pathOptions={style}>
-              {label}
-            </CircleMarker>
-          ) : (
-            <Polygon key={zone.extId} positions={polygons!} pathOptions={style}>
-              {label}
-            </Polygon>
-          );
-        })}
-        {validPoints.map((point) => {
-          const pos = pointLatLng(point.position!);
-          const isFocus = (target: Reference) => filter && target.extId === filter.value && (target.kind ?? filter.param) === filter.param;
-          const occupant = point.occupants.find((entry) => isFocus(entry.target));
-          const drop = point.drops.find((entry) => isFocus(entry.target));
-          const shown = occupant ?? drop;
-
-          return (
-            <CircleMarker
-              key={point.extId}
-              center={pos}
-              radius={8}
-              pathOptions={{
-                color: "#ffffff",
-                fillColor: theme.palette.primary.main,
-                fillOpacity: 0.9,
-                weight: 2,
-              }}
-            >
-              <Tooltip permanent={false}>
-                <Stack spacing={0.25} sx={{ p: 0.5 }}>
-                  <Typography variant="body2" fontWeight={700}>
-                    {point.name || (point.location ? references.name({ kind: "location", extId: point.location }) : "Ponto de Drop")}
-                  </Typography>
-                  {shown?.amount !== null && shown?.amount !== undefined && (
-                    <Typography variant="caption">Quantidade: {formatRange(shown.amount, shown.maxAmount)}</Typography>
-                  )}
-                  {shown?.chance !== null && shown?.chance !== undefined && (
-                    <Typography variant="caption">Chance: {formatChance(shown.chance)}</Typography>
-                  )}
-                </Stack>
-              </Tooltip>
-            </CircleMarker>
-          );
-        })}
-      </MapContainer>
-    </Box>
-  );
 }
 
-function DistinctOccurrenceDetails({
-  samplePoint,
-  count,
-  filter,
-  references,
-  zoneNames,
-}: {
-  samplePoint: SpawnPointDocument;
-  count: number;
-  filter?: { param: "item" | "entity"; value: string };
+interface OccurrenceDetailsProps {
+  occurrence: Occurrence;
+  filter?: OccurrenceFocus;
   references: ReferenceIndex;
-  /** Zonas onde a ocorrência sem posição vale (desenhadas no mini-mapa). */
-  zoneNames: string[];
-}) {
-  const isFocus = (target: Reference) => filter && target.extId === filter.value && (target.kind ?? filter.param) === filter.param;
-  const occupant = samplePoint.occupants.find((entry) => isFocus(entry.target));
-  const drop = samplePoint.drops.find((entry) => isFocus(entry.target));
-  const shown = occupant ?? drop;
-  const others = samplePoint.occupants.filter((entry) => !isFocus(entry.target));
-  const respawn = respawnLabel(samplePoint.respawnMode, samplePoint.respawnDelayMinutes);
-  // Com as zonas listadas, a condição "em local da categoria" só repetiria o mesmo.
-  const conditions = zoneNames.length > 0
-    ? samplePoint.conditions.filter((condition) => condition.type !== "location_category")
-    : samplePoint.conditions;
+  /** As zonas já aparecem no card: a condição "em local da categoria" só repetiria o mesmo. */
+  zonesShown: boolean;
+  /** Com muita coisa no ponto, só conta: a lista está na tela do local. */
+  compact?: boolean;
+}
+
+/** Uma ocorrência do alvo: quantidade, chance, reaparecimento, condições e o que mais há no ponto. */
+function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact = false }: OccurrenceDetailsProps) {
+  const { point, count } = occurrence;
+  const shown = focusEntry(point, filter);
+  const others = point.occupants.filter((entry) => !isFocusTarget(entry.target, filter));
+  const respawn = respawnLabel(point.respawnMode, point.respawnDelayMinutes);
+  const conditions = zonesShown ? point.conditions.filter((condition) => condition.type !== "location_category") : point.conditions;
+  const countOnly = compact && others.length > CARD_OTHERS;
+  const through = filter?.param === "item" && !shown;
 
   return (
     <Stack spacing={0.75}>
-      {samplePoint.name && (
+      {point.name && (
         <Typography variant="body2" fontWeight={700}>
-          {samplePoint.name}
+          {point.name}
         </Typography>
       )}
       <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap alignItems="center">
-        {count > 1 && <DataChip label={`${count}x`} color="primary" sx={{ fontWeight: 800 }} />}
+        {count > 1 && <DataChip label={`${count}x`} color="primary" />}
         {shown && shown.amount !== null && <DataChip label={`Quantidade: ${formatRange(shown.amount, shown.maxAmount)}`} />}
         {shown && shown.chance !== null && <DataChip label={`Chance: ${formatChance(shown.chance)}`} />}
         {respawn && <DataChip label={`Reaparece: ${respawn}`} />}
-        {samplePoint.events.map((event) => (
+        {point.events.map((event) => (
           <DataChip key={event} color="info" variant="outlined" label={references.name({ kind: "event", extId: event })} />
         ))}
       </Stack>
-      {zoneNames.length > 0 && (
-        <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap alignItems="center">
-          <Typography variant="caption" color="text.secondary" fontWeight={700}>
-            {zoneNames.length === 1 ? "Zona:" : "Zonas:"}
-          </Typography>
-          {zoneNames.map((zone) => (
-            <DataChip key={zone} icon={<PlaceIcon fontSize="small" />} label={zone} variant="outlined" />
-          ))}
-        </Stack>
-      )}
-      {samplePoint.summary && <Typography variant="body2">{samplePoint.summary}</Typography>}
+      {point.summary && <Typography variant="body2">{point.summary}</Typography>}
       {conditions.length > 0 && <SpawnConditionList conditions={conditions} references={references} />}
-      {others.length > 0 && (
+      {countOnly && (
+        <Typography variant="caption" color="text.secondary">
+          {through ? "Através de" : "Junto com"} {others.length} {others.length === 1 ? "conteúdo" : "conteúdos"}
+        </Typography>
+      )}
+      {others.length > 0 && !countOnly && (
         <Stack spacing={0.5}>
           <Typography variant="caption" color="text.secondary" fontWeight={700}>
-            {filter?.param === "item" && !shown ? "Através de" : "Junto com"}
+            {through ? "Através de" : "Junto com"}
           </Typography>
           <ContentReferences
             variant="outlined"
@@ -318,8 +125,8 @@ function DistinctOccurrenceDetails({
 }
 
 /**
- * Pontos de spawn / drop agrupados por mapa/localização com agrupamento inteligente de ocorrências idênticas (ex.: "6x"),
- * cabeçalho Breadcrumb integrado ao DetainItem, botão de Voltar nível e mini-mapa com marcação de pontos.
+ * Pontos de spawn / drop agrupados por mapa e, dentro dele, um card por local, que abre a tela do local. Ocorrências
+ * idênticas viram uma só (ex.: "6x"); embaixo, o mini-mapa com os pontos.
  */
 export function SpawnPointsByMap({
   points,
@@ -340,23 +147,18 @@ export function SpawnPointsByMap({
     [mapsQuery.data],
   );
 
-  // Agrupa pontos por mapa (ou localização se não houver mapa)
+  // Agrupa pontos por mapa
   const groups = useMemo(() => {
     const mapDict = new Map<string, SpawnPointDocument[]>();
     points.forEach((point) => {
-      const key = point.map ?? point.location ?? "geral";
+      const key = point.map ?? NO_MAP;
       mapDict.set(key, [...(mapDict.get(key) ?? []), point]);
     });
 
     const result: MapGroup[] = [];
     mapDict.forEach((list, key) => {
-      const sample = list[0];
-      const mapId = sample.map;
-      const name = mapId
-        ? references.name({ kind: "map", extId: mapId })
-        : sample.location
-        ? references.name({ kind: "location", extId: sample.location })
-        : "Ocorrência sem mapa";
+      const mapId = list[0].map;
+      const name = mapId ? references.name({ kind: "map", extId: mapId }) : "Sem mapa";
       result.push({ id: key, mapId, name, points: list });
     });
     return result;
@@ -373,7 +175,7 @@ export function SpawnPointsByMap({
     }
   }, [isSingle, groups]);
 
-  const activeGroup = selectedId ? groups.find((g) => g.id === selectedId) : null;
+  const activeGroup = selectedId !== null ? groups.find((g) => g.id === selectedId) : null;
   const activeMapDoc = activeGroup?.mapId ? mapsMap.get(activeGroup.mapId) : undefined;
   // Locais do mapa aberto: dão nome e desenho às zonas das ocorrências sem posição.
   const needsZones = Boolean(activeGroup?.points.some((point) => !point.position));
@@ -384,52 +186,42 @@ export function SpawnPointsByMap({
     { enabled: Boolean(activeGroup?.mapId && needsZones) },
   );
   const mapLocations = locationsQuery.data?.content ?? EMPTY_LOCATIONS;
-  const zoneNamesOf = (point: SpawnPointDocument): string[] =>
-    point.position
-      ? []
-      : ruleZones(point, mapLocations).map((id) => {
-          const location = mapLocations.find((each) => each.extId === id);
-          return location?.name ?? references.name({ kind: "location", extId: id });
-        });
   const rootLabel = label ?? (filter?.param === "entity" ? "Onde aparece" : "Locais de drop");
   const icon = startIcon ?? (filter?.param === "entity" ? <PlaceIcon color="primary" /> : <MapIcon color="primary" />);
 
-  // Agrupa ocorrências idênticas dentro do grupo ativo para não repetir linhas iguais (ex.: "6x")
-  const distinctOccurrences = useMemo(() => {
-    if (!activeGroup) return [];
-    const mapDict = new Map<string, { samplePoint: SpawnPointDocument; count: number }>();
-
-    activeGroup.points.forEach((point) => {
-      const isFocus = (target: Reference) => filter && target.extId === filter.value && (target.kind ?? filter.param) === filter.param;
-      const occupant = point.occupants.find((entry) => isFocus(entry.target));
-      const drop = point.drops.find((entry) => isFocus(entry.target));
-      const shown = occupant ?? drop;
-      const others = point.occupants.filter((entry) => !isFocus(entry.target));
-      const respawn = respawnLabel(point.respawnMode, point.respawnDelayMinutes);
-
-      const sig = JSON.stringify({
-        name: point.name ?? "",
-        shownAmount: shown?.amount ?? null,
-        shownMax: shown?.maxAmount ?? null,
-        shownChance: shown?.chance ?? null,
-        respawn: respawn ?? "",
-        events: [...point.events].sort(),
-        summary: point.summary ?? "",
-        location: point.location ?? "",
-        conditions: point.conditions,
-        others: others.map((o) => ({ kind: o.target.kind, extId: o.target.extId, amount: o.amount, chance: o.chance })),
-      });
-
-      const existing = mapDict.get(sig);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        mapDict.set(sig, { samplePoint: point, count: 1 });
-      }
+  // Um card por local; o que vale em várias zonas ou só tem posição no mapa fica num card próprio.
+  const locationGroups = useMemo(() => {
+    const byKey = new Map<string, LocationGroup>();
+    (activeGroup?.points ?? []).forEach((point) => {
+      const locationIds = (point.position ? [point.location] : ruleZones(point, mapLocations))
+        .filter((id): id is string => Boolean(id))
+        .sort();
+      const key = locationIds.join("|");
+      const group = byKey.get(key) ?? { key, locationIds, points: [] };
+      group.points.push(point);
+      byKey.set(key, group);
     });
+    return [...byKey.values()];
+  }, [activeGroup, mapLocations]);
+  const singles = useMemo(() => locationGroups.filter((group) => group.locationIds.length === 1), [locationGroups]);
+  const shared = locationGroups.filter((group) => group.locationIds.length !== 1);
 
-    return Array.from(mapDict.values());
-  }, [activeGroup, filter]);
+  const [showAll, setShowAll] = useState(false);
+  const visible = showAll ? singles : singles.slice(0, FIRST_CARDS);
+
+  // Os documentos trazem imagem, tipo e resumo dos cards.
+  const citedIds = useMemo(() => [...new Set(singles.map((group) => group.locationIds[0]))].sort().slice(0, MAX_PAGE_SIZE), [singles]);
+  const citedQuery = useContentList<LocationDocument>(
+    gameId,
+    "locations",
+    { size: MAX_PAGE_SIZE, where: and(rule("extId", "in", citedIds)), references: true },
+    { enabled: citedIds.length > 0 },
+  );
+  const locationById = useMemo(
+    () => new Map([...mapLocations, ...(citedQuery.data?.content ?? [])].map((location) => [location.extId, location])),
+    [mapLocations, citedQuery.data],
+  );
+  const citedReferences = useMemo(() => new ReferenceIndex(citedQuery.data?.references), [citedQuery.data]);
 
   if (!points || points.length === 0) return null;
 
@@ -506,7 +298,7 @@ export function SpawnPointsByMap({
       size={size}
     >
       <Stack spacing={2} sx={{ pt: 0.5 }}>
-        {/* Visão Nível 0: Lista de cartões para escolher qual mapa/localização visualizar (quando há múltiplos) */}
+        {/* Nível 0: escolher o mapa, quando há mais de um */}
         {!activeGroup && (
           <Grid container spacing={1.5}>
             {groups.map((group) => (
@@ -541,23 +333,91 @@ export function SpawnPointsByMap({
           </Grid>
         )}
 
-        {/* Visão Nível 1: Detalhes da ocorrência selecionada (deduplicada com "6x") + Mini-mapa com pontinhos */}
+        {/* Nível 1: um card por local e o mini-mapa */}
         {activeGroup && (
           <Stack spacing={2}>
             <Divider />
 
-            <Stack spacing={1.5}>
-              {distinctOccurrences.map((item, idx) => (
-                <DistinctOccurrenceDetails
-                  key={idx}
-                  samplePoint={item.samplePoint}
-                  count={item.count}
-                  filter={filter}
-                  references={references}
-                  zoneNames={zoneNamesOf(item.samplePoint)}
-                />
-              ))}
-            </Stack>
+            {singles.length > 0 && (
+              <Grid container spacing={1.5}>
+                {visible.map((group) => {
+                  const locationId = group.locationIds[0];
+                  const location = locationById.get(locationId);
+                  const resolved = references.find({ kind: "location", extId: locationId });
+                  // Sem cadastro não há tela do local: o card precisa mostrar tudo.
+                  const registered = Boolean(location ?? resolved?.resolvedKind);
+                  const occurrences = groupOccurrences(group.points, filter);
+                  const described = registered ? occurrences.slice(0, CARD_OCCURRENCES) : occurrences;
+                  const hidden = occurrences.length - described.length;
+                  return (
+                    <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={group.key}>
+                      <LocationCard
+                        extId={locationId}
+                        location={location}
+                        name={resolved?.name ?? undefined}
+                        parentName={location?.parent ? citedReferences.name({ kind: "location", extId: location.parent }) : undefined}
+                        registered={registered}
+                      >
+                        {described.map((occurrence) => (
+                          <OccurrenceDetails
+                            key={occurrence.point.extId}
+                            occurrence={occurrence}
+                            filter={filter}
+                            references={references}
+                            zonesShown
+                            compact={registered}
+                          />
+                        ))}
+                        {hidden > 0 && (
+                          <Typography variant="caption" color="text.secondary">
+                            e mais {hidden} {hidden === 1 ? "ocorrência" : "ocorrências"}
+                          </Typography>
+                        )}
+                      </LocationCard>
+                    </Grid>
+                  );
+                })}
+              </Grid>
+            )}
+            {singles.length > visible.length && (
+              <Button size="small" variant="outlined" onClick={() => setShowAll(true)} sx={{ textTransform: "none", alignSelf: "center" }}>
+                Mostrar todos os {singles.length} locais
+              </Button>
+            )}
+
+            {shared.map((group) => (
+              <DataCard key={group.key || "sem-local"} sx={{ p: 1.5, flexDirection: "column", alignItems: "stretch", gap: 1.5, textAlign: "left" }}>
+                <Typography variant="body1" fontWeight={800}>
+                  {group.locationIds.length > 0 ? `Vale em ${group.locationIds.length} locais` : "Sem local definido"}
+                </Typography>
+                {group.locationIds.length > 0 && (
+                  <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap>
+                    {group.locationIds.map((id) => (
+                      <Button
+                        key={id}
+                        size="small"
+                        variant="outlined"
+                        startIcon={<PlaceIcon fontSize="small" />}
+                        component={RouterLink}
+                        to={contentRoute(gameId, "location", id)!}
+                        sx={{ textTransform: "none" }}
+                      >
+                        {locationById.get(id)?.name ?? references.name({ kind: "location", extId: id })}
+                      </Button>
+                    ))}
+                  </Stack>
+                )}
+                {groupOccurrences(group.points, filter).map((occurrence) => (
+                  <OccurrenceDetails
+                    key={occurrence.point.extId}
+                    occurrence={occurrence}
+                    filter={filter}
+                    references={references}
+                    zonesShown={group.locationIds.length > 0}
+                  />
+                ))}
+              </DataCard>
+            ))}
 
             {activeMapDoc && (
               <Stack spacing={1}>

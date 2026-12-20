@@ -275,7 +275,7 @@ export function EventDetailsPage() {
               {related.locations.content.map((location) => (
                 <DataCard
                   key={location.extId}
-                  to={location.map ? contentRoute(gameId, "map", location.map) : null}
+                  to={contentRoute(gameId, "location", location.extId)}
                   sx={{ p: 1.5, justifyContent: "space-between", gap: 2 }}
                 >
                   <Stack sx={{ minWidth: 0 }}>

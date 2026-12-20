@@ -80,6 +80,8 @@ export function contentRoute(gameId: string, kind: string | null | undefined, ex
       return `/game/${gameId}/conjuntos/${id}`;
     case "map":
       return `/game/${gameId}/map/${id}`;
+    case "location":
+      return `/game/${gameId}/locations/view/${id}`;
     case "redemption_code":
       return `/game/${gameId}/codes`;
     default:
