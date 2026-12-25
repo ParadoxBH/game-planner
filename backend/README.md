@@ -202,7 +202,7 @@ até 128 caracteres, sem `/ \ ? # % ;` e sem espaço nas pontas. Codifique na UR
 ```json
 "media": [
   { "usage": "icon", "mediaId": "…" },
-  { "usage": "screenshot", "mediaId": "…" },
+  { "usage": "screenshot", "mediaId": "…", "description": "Vista do lago" },
   { "usage": "screenshot", "mediaId": "…" }
 ]
 ```
@@ -210,15 +210,16 @@ até 128 caracteres, sem `/ \ ? # % ;` e sem espaço nas pontas. Codifique na UR
 `mediaId` é o id devolvido por `POST /api/v1/media`, nunca um caminho de arquivo, e a mídia
 precisa existir (senão `422`). Usos aceitos: item e entidade `icon`, `screenshot`; categoria e
 evento `icon`, `banner`; receita `icon`; loja e categoria de loja `icon`, `banner`; mapa `icon`, `thumbnail`; local `icon`, `banner`,
-`screenshot`; ponto de spawn `icon`, `screenshot`; coleção e grupo de coleção `icon`, `banner`; código de resgate nenhum;
+`screenshot`, `entrance`, `interior`, `layout`, `route`, `artwork`; ponto de spawn `icon`, `screenshot`; coleção e grupo de coleção `icon`, `banner`; código de resgate nenhum;
 o próprio jogo, via `PATCH /api/v1/games/{jogo}`, `icon`, `capsule`,
 `thumbnail`, `banner`. A ordem dentro de cada uso é a da lista. A resposta traz `addedBy` e
 `addedAt` de cada imagem, que se mantêm enquanto ela continuar no mesmo uso. Entre vários
 ícones, o exibido é o mais recente. Mídia em uso não pode ser apagada (`409`).
+`description` é opcional, até 500 caracteres: ausente na escrita mantém a atual, vazia apaga.
 
 **A ligação pertence ao código do registro, não ao registro.** Durante o cadastro, dá para anexar
 imagens antes de criar o conteúdo — o código não se repete. As rotas `.../{extId}/media`
-funcionam exista o registro ou não: `POST` anexa uma imagem no fim do uso (repetir não duplica),
+funcionam exista o registro ou não: `POST` anexa uma imagem no fim do uso (repetir não duplica; com `description`, troca o texto),
 `PUT` substitui ou reordena, `DELETE .../media/{uso}/{mediaId}` remove. Gravar o documento **sem**
 o campo `media` não mexe nas imagens; com `media`, mesmo vazio, substitui. Apagar o conteúdo não
 apaga as ligações.

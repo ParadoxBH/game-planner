@@ -607,8 +607,10 @@ CREATE TABLE content_media (
   game_id  text NOT NULL,        -- sem FK nesta tabela (ver abaixo)
   kind     text NOT NULL,        -- game | item | entity | category | event
   ext_id   text NOT NULL,        -- para kind = game, igual a game_id
-  usage    text NOT NULL,        -- icon | capsule | thumbnail | banner | screenshot | map
+  usage    text NOT NULL,        -- icon | capsule | thumbnail | banner | screenshot | map |
+                                 -- entrance | interior | layout | route | artwork (V29)
   media_id text NOT NULL,
+  description text,              -- texto livre da imagem (V29)
   ordinal  int  NOT NULL,        -- posição entre as mídias do mesmo uso
   added_by text NOT NULL,
   added_at timestamptz NOT NULL DEFAULT now(),
@@ -629,6 +631,7 @@ CREATE TABLE content_media (
   | jogo | `icon`, `capsule`, `thumbnail`, `banner` |
   | item, entidade | `icon`, `screenshot` |
   | categoria, evento | `icon`, `banner` |
+  | local | `icon`, `banner`, `screenshot`, `entrance`, `interior`, `layout`, `route`, `artwork` |
   | mapa | `icon`, `thumbnail`, `map` (fundo do mapa, com a variante `large`) |
 
 - **Sem chave estrangeira (V6).** A ligação pertence ao **código** do registro, não ao registro:

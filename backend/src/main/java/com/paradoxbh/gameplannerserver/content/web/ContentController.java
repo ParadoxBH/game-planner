@@ -115,7 +115,10 @@ public abstract class ContentController<D extends ContentDocument<D>> {
         return content.media(handler, gameId, extId);
     }
 
-    /** Anexa { usage, mediaId } no fim do uso. 201 se ligou agora, 200 se já estava ligada. */
+    /**
+     * Anexa { usage, mediaId, description? } no fim do uso. 201 se ligou agora, 200 se já estava ligada;
+     * neste caso, a descrição enviada substitui a atual.
+     */
     @PostMapping("/{extId}/media")
     public ResponseEntity<List<MediaLink>> addMedia(@PathVariable String gameId, @PathVariable String extId,
                                                     @RequestBody MediaLink link) {

@@ -19,11 +19,13 @@ export function referenceParam(target: Reference): string {
 }
 
 /** `map`: fundo de mapa, enviado com a variante `large`. */
-export type MediaUsage = "icon" | "capsule" | "thumbnail" | "banner" | "screenshot" | "map";
+export type MediaUsage = "icon" | "capsule" | "thumbnail" | "banner" | "screenshot" | "map" | "entrance" | "interior" | "layout" | "route" | "artwork";
 
 export interface MediaLink {
   usage: MediaUsage;
   mediaId: string;
+  /** Texto livre sobre a imagem. */
+  description?: string | null;
   addedBy?: string;
   addedAt?: string;
 }
@@ -853,8 +855,11 @@ export const contentApi = {
     return apiRequest<void>(`${gamePath(gameId)}/${resource}/${encodeURIComponent(extId)}`, { method: "DELETE" });
   },
 
-  /** Anexa uma imagem ao código, no fim do uso; a mais nova passa a ser a atual. */
-  addMedia(gameId: string, resource: ContentResource, extId: string, link: { usage: MediaUsage; mediaId: string }) {
+  /**
+   * Anexa uma imagem ao código, no fim do uso; a mais nova passa a ser a atual. Se já estava anexada, só troca a
+   * descrição: ausente mantém a atual, vazia apaga.
+   */
+  addMedia(gameId: string, resource: ContentResource, extId: string, link: { usage: MediaUsage; mediaId: string; description?: string }) {
     return apiRequest<MediaLink[]>(`${gamePath(gameId)}/${resource}/${encodeURIComponent(extId)}/media`, {
       method: "POST",
       body: link,

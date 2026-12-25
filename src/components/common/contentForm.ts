@@ -28,6 +28,8 @@ export interface ImageUpload {
   /** Imagem que já existe (escolhida de outro conteúdo): é ligada sem envio. O arquivo, se houver, vence. */
   mediaId?: string | null;
   usage: MediaUsage;
+  /** Texto da imagem; ausente mantém o que ela já tem, vazio apaga. */
+  description?: string;
   /** Gera a variante `large` (imagem de mapa). */
   large?: boolean;
   /** Imagens a desligar do código antes do envio, ex.: ao remover a imagem do uso. */
@@ -36,6 +38,55 @@ export interface ImageUpload {
 
 export function describeError(error: unknown): string {
   return error instanceof ApiError ? error.message : "Erro inesperado.";
+}
+
+interface UploadedImage {
+  usage: MediaUsage;
+  mediaId: string;
+  description?: string;
+}
+
+/** Envia os arquivos escolhidos e devolve as ligações a fazer; imagem que já existe só passa adiante. */
+async function uploadImages(
+  images: ImageUpload[],
+  upload: (request: { file: File; large?: boolean }) => Promise<{ media: { id: string } }>,
+): Promise<UploadedImage[]> {
+  const uploaded: UploadedImage[] = [];
+  for (const { file, mediaId, usage, description, large } of images) {
+    const id = file ? (await upload({ file, large })).media.id : mediaId;
+    if (id) uploaded.push({ usage, mediaId: id, description });
+  }
+  return uploaded;
+}
+
+/**
+ * Anexa imagens a um conteúdo que já existe, sem gravar o documento. Se falhar no meio, tentar de novo é seguro: o
+ * mesmo arquivo dá a mesma mídia, e a que já foi ligada não se repete.
+ */
+export function useAddImages(gameId: string, resource: ContentResource) {
+  const { addMedia } = useContentWrites(gameId, resource);
+  const upload = useUploadMedia();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  /** true quando anexou todas. */
+  const add = async (extId: string, images: ImageUpload[]): Promise<boolean> => {
+    setSaving(true);
+    setError(null);
+    try {
+      for (const link of await uploadImages(images, upload.mutateAsync)) {
+        await addMedia.mutateAsync({ extId, ...link });
+      }
+      return true;
+    } catch (cause) {
+      setError(`As imagens não foram anexadas: ${describeError(cause)}`);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return { add, saving, error, clearError: () => setError(null) };
 }
 
 /**
@@ -62,16 +113,9 @@ export function useContentSave(gameId: string, resource: ContentResource, isNew:
       return false;
     };
 
-    const uploaded: { usage: MediaUsage; mediaId: string }[] = [];
+    let uploaded: UploadedImage[];
     try {
-      for (const image of images) {
-        if (!image.file) {
-          if (image.mediaId) uploaded.push({ usage: image.usage, mediaId: image.mediaId });
-          continue;
-        }
-        const result = await upload.mutateAsync({ file: image.file, large: image.large });
-        uploaded.push({ usage: image.usage, mediaId: result.media.id });
-      }
+      uploaded = await uploadImages(images, upload.mutateAsync);
     } catch (cause) {
       return fail(`A imagem não foi enviada: ${describeError(cause)}`);
     }
@@ -96,7 +140,7 @@ export function useContentSave(gameId: string, resource: ContentResource, isNew:
     }
     try {
       for (const link of uploaded) {
-        await writes.addMedia.mutateAsync({ extId, usage: link.usage, mediaId: link.mediaId });
+        await writes.addMedia.mutateAsync({ extId, ...link });
       }
     } catch (cause) {
       return fail(`Salvo, mas a imagem não foi ligada ao registro: ${describeError(cause)}`);

@@ -24,6 +24,7 @@ dataminers/
     link-modsources.ps1              liga o mod do Terraria à pasta ModSources do tModLoader
     HeartopiaOffline/                extração offline do Heartopia (console .NET 9, fora da solução)
     ArcRaidersImport/                importação do ARC Raiders do RaidTheory/arcraiders-data (console .NET 9, fora da solução)
+    HytaleOffline/                   minerador do Hytale pelo Assets.zip (console .NET 9, fora da solução)
   bin/                               saída: ParadoxBH.GamePlanner.*.dll
 ```
 
@@ -142,3 +143,17 @@ dotnet run --project tools\ArcRaidersImport -- --upload --user <usuário>
 
 Clone, opções e mapeamento no [README da ferramenta](tools/ArcRaidersImport/README.md). Ela usa o Core direto
 (arquivos ligados no `.csproj`): loja, raridade e categoria principal subiram do porte do Terraria para o Core.
+
+## Hytale (offline)
+
+Os assets do Hytale são JSON dentro do `Assets.zip` da instalação, então o minerador é um console que lê o zip,
+sem mod e sem abrir o jogo. Saem itens (raridade, nível, atributos, ícone), NPCs com drops, bancadas, lojas, pesca, criação, plantio, receitas
+(inclusive o que cada bloco larga ao ser quebrado) e o mundo: zonas, regiões, biomas, estruturas, cavernas e
+masmorras como locais do mapa procedural `orbis`. O que se encontra em cada um (blocos, minérios, NPCs, loot de
+baús) e os spawns de NPC vão em pontos de surgimento sem posição.
+
+```powershell
+dotnet run --project tools\HytaleOffline -- --upload --user <usuário>
+```
+
+Mapeamento, dump bruto e próximos passos no [README da ferramenta](tools/HytaleOffline/README.md).

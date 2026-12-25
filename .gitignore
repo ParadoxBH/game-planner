@@ -25,3 +25,6 @@ dist-ssr
 
 # Data
 public/data/version.json
+
+# Guia do servidor: fica só local, nunca vai para o Git (ver .git/hooks/pre-commit)
+**/SERVIDOR.md

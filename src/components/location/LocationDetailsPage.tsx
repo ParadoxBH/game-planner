@@ -10,6 +10,7 @@ import { useContentDetails, useContentDocument, useContentList } from "../../api
 import { useGameEditor } from "../../hooks/useGameAdmin";
 import { usePlatform } from "../../hooks/usePlatform";
 import { useViewMode } from "../../hooks/useViewMode";
+import { useAddImages } from "../common/contentForm";
 import { ContentChip } from "../common/ContentChip";
 import { DataChip } from "../common/DataChip";
 import { DetailField, ReferenceChips } from "../common/DetailField";
@@ -22,7 +23,8 @@ import { LocationCard } from "./LocationCard";
 import { LocationContents, LocationTabs } from "./LocationContents";
 import { LocationFormDialog } from "./LocationFormDialog";
 import { LocationGallery } from "./LocationGallery";
-import { locationImage, locationTypeLabel } from "./locationLabels";
+import { LocationImagesDialog } from "./LocationImagesDialog";
+import { draftUploads, hasGalleryImages, locationImage, locationImages, locationTypeLabel } from "./locationLabels";
 import { locationTabs, sortedSections, type LocationTab } from "./locationTabs";
 
 /** Descrição com uma linha por dado: em "Tamanho: 52 × 18", o rótulo fica em destaque. */
@@ -61,6 +63,8 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
   const { isMobile } = usePlatform();
   const { canEdit } = useGameEditor(gameId);
   const [editing, setEditing] = useState(false);
+  const [addingImages, setAddingImages] = useState(false);
+  const imageWrites = useAddImages(gameId, "locations");
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<string | null>(null);
   // No celular não há o modo de cards, como nas outras telas.
@@ -129,7 +133,8 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
   const { spawnPoints, children } = related;
   const name = document.name ?? document.extId;
   const imageId = locationImage(document);
-  const gallery = document.media.filter((link) => link.usage === "screenshot").map((link) => link.mediaId);
+  const images = locationImages(document);
+  const hasGallery = hasGalleryImages(document);
   const mapLink = document.map
     ? { to: contentRoute(gameId, "map", document.map)!, name: references.name({ kind: "map", extId: document.map }) }
     : null;
@@ -165,20 +170,33 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
       ),
     });
   }
-  if (gallery.length > 0 || canEdit) {
+  if (images.length > 0 || canEdit) {
     extraTabs.push({
       value: "images",
       label: "Imagens",
       icon: <PhotoLibrary />,
-      count: gallery.length,
-      content:
-        gallery.length > 0 ? (
-          <LocationGallery name={name} mediaIds={gallery} />
-        ) : (
-          <Button startIcon={<AddPhotoAlternate />} onClick={() => setEditing(true)} sx={{ textTransform: "none", alignSelf: "flex-start" }}>
-            Adicionar imagens deste local
-          </Button>
-        ),
+      count: images.length,
+      // Só com o ícone e o banner, que já aparecem ao lado, o mapa é mais útil de início.
+      secondary: !hasGallery,
+      content: (
+        <>
+          {canEdit && (
+            <Button
+              size="small"
+              variant="outlined"
+              startIcon={<AddPhotoAlternate />}
+              onClick={() => {
+                imageWrites.clearError();
+                setAddingImages(true);
+              }}
+              sx={{ textTransform: "none", alignSelf: "flex-end" }}
+            >
+              Adicionar imagens
+            </Button>
+          )}
+          {images.length > 0 && <LocationGallery name={name} images={images} />}
+        </>
+      ),
     });
   }
   if (map.data && hasPlace) {
@@ -342,6 +360,18 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
         />
       </DetainContainer>
 
+      {addingImages && (
+        <LocationImagesDialog
+          title={`Adicionar imagens a ${name}`}
+          submitLabel="Enviar"
+          saving={imageWrites.saving}
+          error={imageWrites.error}
+          onClose={() => setAddingImages(false)}
+          onSubmit={async (added) => {
+            if (await imageWrites.add(document.extId, draftUploads(added))) setAddingImages(false);
+          }}
+        />
+      )}
       {editing && <LocationFormDialog gameId={gameId} location={document} onClose={() => setEditing(false)} />}
     </StyledContainer>
   );

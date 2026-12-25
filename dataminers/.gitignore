@@ -14,3 +14,6 @@ tools/HeartopiaOffline/out/
 # Importador do ARC Raiders: clone do repositório de dados e saída exportada (JSON, imagens, cache de mídia)
 tools/ArcRaidersImport/data/
 tools/ArcRaidersImport/out/
+
+# Minerador do Hytale: dataset exportado e dump bruto (raw\), gerados do Assets.zip
+tools/HytaleOffline/out/

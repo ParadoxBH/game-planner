@@ -14,6 +14,8 @@ export interface LocationTab {
   label: string;
   icon: ReactElement;
   count?: number;
+  /** Não abre sozinha enquanto outra aba tiver algo. */
+  secondary?: boolean;
   content: ReactNode;
 }
 
@@ -70,7 +72,7 @@ export function locationTabs(
   });
   const extra =
     extraTabs.find(({ value }) => value === tab) ??
-    (contentTabs.length === 0 ? (extraTabs.find(({ count }) => count !== 0) ?? extraTabs[0]) : undefined) ??
+    (contentTabs.length === 0 ? (extraTabs.find(({ count, secondary }) => count !== 0 && !secondary) ?? extraTabs.find(({ count }) => count !== 0) ?? extraTabs[0]) : undefined) ??
     null;
   // Se a pesquisa só acha na outra aba, é ela que aparece; a escolhida volta ao limpar.
   const chosen = contentTabs.find(({ value }) => value === tab) ?? contentTabs[0];

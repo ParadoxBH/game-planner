@@ -328,8 +328,8 @@ export function useContentWrites(gameId: string, resource: ContentResource) {
       onSuccess: refresh,
     }),
     addMedia: useMutation({
-      mutationFn: ({ extId, usage, mediaId }: { extId: string; usage: MediaUsage; mediaId: string }) =>
-        contentApi.addMedia(gameId, resource, extId, { usage, mediaId }),
+      mutationFn: ({ extId, ...link }: { extId: string; usage: MediaUsage; mediaId: string; description?: string }) =>
+        contentApi.addMedia(gameId, resource, extId, link),
       onSuccess: refresh,
     }),
     removeMedia: useMutation({

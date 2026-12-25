@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "web-prod-api",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": ["/c", "set VITE_API_URL=http://localhost:5179&& npx vite --config .claude/vite.prod-api.config.ts --port 5179 --strictPort"],
+      "port": 5179
+    }
+  ]
+}

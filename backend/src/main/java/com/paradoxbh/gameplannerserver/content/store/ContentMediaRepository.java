@@ -54,7 +54,7 @@ public class ContentMediaRepository {
         }
         Map<String, List<MediaLink>> result = new HashMap<>();
         jdbc.sql("""
-                SELECT cm.ext_id, cm.usage, cm.media_id, %s, cm.added_at
+                SELECT cm.ext_id, cm.usage, cm.media_id, cm.description, %s, cm.added_at
                 FROM content_media cm LEFT JOIN app_user u ON u.username = cm.added_by
                 WHERE cm.game_id = :game AND cm.kind = :kind AND cm.ext_id IN (:ids)
                 ORDER BY cm.ext_id, cm.usage, cm.ordinal
@@ -62,7 +62,7 @@ public class ContentMediaRepository {
                 .param("game", gameId).param("kind", kind).param("ids", extIds)
                 .query(rs -> {
                     result.computeIfAbsent(rs.getString("ext_id"), key -> new ArrayList<>())
-                            .add(new MediaLink(rs.getString("usage"), rs.getString("media_id"),
+                            .add(new MediaLink(rs.getString("usage"), rs.getString("media_id"), rs.getString("description"),
                                     rs.getString("added_by"), rs.getTimestamp("added_at").toInstant()));
                 });
         result.values().forEach(links -> links.sort(BY_USAGE));
@@ -76,7 +76,7 @@ public class ContentMediaRepository {
         }
         Map<String, List<MediaLink>> result = new HashMap<>();
         jdbc.sql("""
-                SELECT cm.game_id, cm.usage, cm.media_id, %s, cm.added_at
+                SELECT cm.game_id, cm.usage, cm.media_id, cm.description, %s, cm.added_at
                 FROM content_media cm LEFT JOIN app_user u ON u.username = cm.added_by
                 WHERE cm.kind = :kind AND cm.game_id IN (:ids)
                 ORDER BY cm.game_id, cm.usage, cm.ordinal
@@ -84,7 +84,7 @@ public class ContentMediaRepository {
                 .param("kind", MediaUsages.GAME_KIND).param("ids", gameIds)
                 .query(rs -> {
                     result.computeIfAbsent(rs.getString("game_id"), key -> new ArrayList<>())
-                            .add(new MediaLink(rs.getString("usage"), rs.getString("media_id"),
+                            .add(new MediaLink(rs.getString("usage"), rs.getString("media_id"), rs.getString("description"),
                                     rs.getString("added_by"), rs.getTimestamp("added_at").toInstant()));
                 });
         result.values().forEach(links -> links.sort(BY_USAGE));
@@ -96,18 +96,18 @@ public class ContentMediaRepository {
      *
      * A escrita é do documento inteiro, mas a autoria de cada foto não pode ser zerada a cada
      * edição: a mesma imagem no mesmo uso mantém quem a adicionou e quando. Só o que é novo
-     * leva o autor e a hora desta escrita.
+     * leva o autor e a hora desta escrita. A descrição que não veio também é mantida.
      */
     public void replace(String gameId, String kind, String extId, List<MediaLink> links, String actor) {
         Map<String, MediaLink> previous = new HashMap<>();
         jdbc.sql("""
-                SELECT usage, media_id, added_by, added_at FROM content_media
+                SELECT usage, media_id, description, added_by, added_at FROM content_media
                 WHERE game_id = :game AND kind = :kind AND ext_id = :ext
                 """)
                 .param("game", gameId).param("kind", kind).param("ext", extId)
                 .query(rs -> {
                     previous.put(key(rs.getString("usage"), rs.getString("media_id")),
-                            new MediaLink(rs.getString("usage"), rs.getString("media_id"),
+                            new MediaLink(rs.getString("usage"), rs.getString("media_id"), rs.getString("description"),
                                     rs.getString("added_by"), rs.getTimestamp("added_at").toInstant()));
                 });
 
@@ -118,11 +118,13 @@ public class ContentMediaRepository {
             int ordinal = nextOrdinal.merge(link.usage(), 1, Integer::sum) - 1;
             MediaLink kept = previous.get(key(link.usage(), link.mediaId()));
             jdbc.sql("""
-                    INSERT INTO content_media (game_id, kind, ext_id, usage, media_id, ordinal, added_by, added_at)
-                    VALUES (:game, :kind, :ext, :usage, :media, :ordinal, :addedBy, coalesce(:addedAt, now()))
+                    INSERT INTO content_media (game_id, kind, ext_id, usage, media_id, description, ordinal, added_by, added_at)
+                    VALUES (:game, :kind, :ext, :usage, :media, :description, :ordinal, :addedBy, coalesce(:addedAt, now()))
                     """)
                     .param("game", gameId).param("kind", kind).param("ext", extId)
                     .param("usage", link.usage()).param("media", link.mediaId()).param("ordinal", ordinal)
+                    .param("description", descriptionToStore(link.description(), kept != null ? kept.description() : null),
+                            Types.VARCHAR)
                     .param("addedBy", kept != null ? kept.addedBy() : actor)
                     .param("addedAt", kept != null ? OffsetDateTime.ofInstant(kept.addedAt(), ZoneOffset.UTC) : null,
                             Types.TIMESTAMP_WITH_TIMEZONE)
@@ -137,20 +139,33 @@ public class ContentMediaRepository {
 
     /**
      * Acrescenta a imagem no fim do uso. Idempotente: a mesma imagem no mesmo uso não é ligada
-     * de novo e mantém a autoria original. Devolve true se ligou agora.
+     * de novo e mantém a autoria original; se veio descrição, ela é atualizada. Devolve true se ligou agora.
      */
-    public boolean add(String gameId, String kind, String extId, String usage, String mediaId, String actor) {
-        return jdbc.sql("""
-                INSERT INTO content_media (game_id, kind, ext_id, usage, media_id, ordinal, added_by)
-                SELECT :game, :kind, :ext, :usage, :media,
+    public boolean add(String gameId, String kind, String extId, MediaLink link, String actor) {
+        String description = descriptionToStore(link.description(), null);
+        boolean created = jdbc.sql("""
+                INSERT INTO content_media (game_id, kind, ext_id, usage, media_id, description, ordinal, added_by)
+                SELECT :game, :kind, :ext, :usage, :media, :description,
                        coalesce((SELECT max(ordinal) + 1 FROM content_media
                                   WHERE game_id = :game AND kind = :kind AND ext_id = :ext AND usage = :usage), 0),
                        :actor
                 ON CONFLICT (game_id, kind, ext_id, usage, media_id) DO NOTHING
                 """)
                 .param("game", gameId).param("kind", kind).param("ext", extId)
-                .param("usage", usage).param("media", mediaId).param("actor", actor)
+                .param("usage", link.usage()).param("media", link.mediaId()).param("actor", actor)
+                .param("description", description, Types.VARCHAR)
                 .update() > 0;
+        if (!created && link.description() != null) {
+            jdbc.sql("""
+                    UPDATE content_media SET description = :description
+                    WHERE game_id = :game AND kind = :kind AND ext_id = :ext AND usage = :usage AND media_id = :media
+                    """)
+                    .param("game", gameId).param("kind", kind).param("ext", extId)
+                    .param("usage", link.usage()).param("media", link.mediaId())
+                    .param("description", description, Types.VARCHAR)
+                    .update();
+        }
+        return created;
     }
 
     /** Desfaz uma ligação. Devolve false se ela não existia. */
@@ -196,6 +211,14 @@ public class ContentMediaRepository {
                             + ". Envie a imagem em POST /api/v1/media antes de ligá-la.",
                     Map.of("missingMedia", missing));
         }
+    }
+
+    /** A descrição a gravar: a que não veio mantém a atual, e a vazia apaga. */
+    public static String descriptionToStore(String sent, String current) {
+        if (sent == null) {
+            return current;
+        }
+        return sent.isEmpty() ? null : sent;
     }
 
     private static String key(String usage, String mediaId) {

@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -239,12 +240,12 @@ public class ContentService {
         String actor = writer(gameId);
         String id = ExtIds.require(extId, "extId");
         if (link == null) {
-            throw ApiException.badRequest("Envie { usage, mediaId }");
+            throw ApiException.badRequest("Envie { usage, mediaId, description? }");
         }
         MediaLink valid = MediaLink.canonical(List.of(link), handler.kind().code()).getFirst();
         contentMedia.requireExisting(List.of(valid.mediaId()));
 
-        boolean created = contentMedia.add(gameId, handler.kind().code(), id, valid.usage(), valid.mediaId(), actor);
+        boolean created = contentMedia.add(gameId, handler.kind().code(), id, valid, actor);
         return new MediaWrite(created, contentMedia.list(gameId, handler.kind().code(), id));
     }
 
@@ -288,7 +289,7 @@ public class ContentService {
             }
             // Igual ao que está gravado: não escreve e não gera revisão. Reimportar a base inteira
             // não pode encher o histórico de revisões vazias.
-            if (currentCanonical.equals(canonical)) {
+            if (currentCanonical.equals(withKeptDescriptions(canonical, currentCanonical.media()))) {
                 return new WriteResult<>(Outcome.UNCHANGED, current.get());
             }
             handler.update(gameId, canonical, actor);
@@ -329,6 +330,23 @@ public class ContentService {
         return canonical;
     }
 
+    /**
+     * O documento como ficaria gravado: imagem sem descrição mantém a que já tem, e a vazia apaga.
+     * Só para comparar; a escrita aplica a mesma regra em ContentMediaRepository.
+     */
+    private static <D extends ContentDocument<D>> D withKeptDescriptions(D document, List<MediaLink> current) {
+        if (document.media() == null) {
+            return document;
+        }
+        return document.withMedia(document.media().stream().map(link -> {
+            String kept = current == null ? null : current.stream()
+                    .filter(other -> other.usage().equals(link.usage()) && other.mediaId().equals(link.mediaId()))
+                    .map(MediaLink::description).filter(Objects::nonNull).findFirst().orElse(null);
+            return new MediaLink(link.usage(), link.mediaId(),
+                    ContentMediaRepository.descriptionToStore(link.description(), kept), link.addedBy(), link.addedAt());
+        }).toList());
+    }
+
     private static String typeOf(Object value) {
         if (value instanceof BigDecimal) {
             return "number";
@@ -342,7 +360,7 @@ public class ContentService {
             return document;
         }
         return document.withMedia(document.media().stream()
-                .map(link -> new MediaLink(link.usage(), link.mediaId(), null, link.addedAt()))
+                .map(link -> new MediaLink(link.usage(), link.mediaId(), link.description(), null, link.addedAt()))
                 .toList());
     }
 

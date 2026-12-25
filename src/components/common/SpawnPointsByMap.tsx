@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, type ReactNode } from "react";
-import { Breadcrumbs, Button, Divider, Grid, Stack, Typography } from "@mui/material";
+import { Breadcrumbs, Button, Divider, Grid, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import {
   Map as MapIcon,
   Launch as LaunchIcon,
@@ -14,6 +14,7 @@ import { and, rule } from "../../api/query";
 import { useContentList, useListing } from "../../api/useContent";
 import { focusEntry, groupOccurrences, isFocusTarget, type Occurrence, type OccurrenceFocus } from "../location/occurrences";
 import { LocationCard } from "../location/LocationCard";
+import { LocationRow } from "../location/LocationRow";
 import { MiniMapPreview } from "../map/MiniMapPreview";
 import { ruleZones } from "../map/zoneOccupants";
 import { usePlatform } from "../../hooks/usePlatform";
@@ -34,6 +35,8 @@ interface SpawnPointsByMapProps {
   startIcon?: ReactNode;
   count?: number;
   size?: any;
+  /** Para coluna estreita: uma linha por local, sem os detalhes de cada ocorrência (estão na tela do local). */
+  compact?: boolean;
 }
 
 interface MapGroup {
@@ -48,6 +51,8 @@ const EMPTY_LOCATIONS: LocationDocument[] = [];
 const NO_MAP = "";
 /** Cards de local mostrados antes do "Mostrar todos". */
 const FIRST_CARDS = 12;
+/** Linhas mostradas antes do "Mostrar todos" no modo compacto. */
+const FIRST_ROWS = 6;
 /** Ocorrências descritas num card de local; as demais estão na tela dele. */
 const CARD_OCCURRENCES = 3;
 /** Até quantos outros conteúdos do ponto cabem no card de local; acima disso, só a contagem. */
@@ -136,9 +141,11 @@ export function SpawnPointsByMap({
   startIcon,
   count,
   size,
+  compact = false,
 }: SpawnPointsByMapProps) {
   const { gameId = "" } = useParams<{ gameId: string }>();
   const { isMobile } = usePlatform();
+  const titleSize = isMobile || compact ? undefined : 24;
 
   // Busca lista de mapas para renderizar o mini-mapa
   const mapsQuery = useContentList<MapDocument>(gameId, "maps", { size: MAX_PAGE_SIZE });
@@ -208,6 +215,11 @@ export function SpawnPointsByMap({
 
   const [showAll, setShowAll] = useState(false);
   const visible = showAll ? singles : singles.slice(0, FIRST_CARDS);
+  // No modo compacto a regra que vale em vários locais vira uma linha para cada um.
+  const rowIds = useMemo(() => [...new Set(locationGroups.flatMap((group) => group.locationIds))], [locationGroups]);
+  const visibleRows = showAll ? rowIds : rowIds.slice(0, FIRST_ROWS);
+  const rowLabel = (id: string) => `${locationById.get(id)?.name ?? id}|${locationById.get(id)?.parent ?? ""}`;
+  const unplaced = locationGroups.find((group) => group.locationIds.length === 0);
 
   // Os documentos trazem imagem, tipo e resumo dos cards.
   const citedIds = useMemo(() => [...new Set(singles.map((group) => group.locationIds[0]))].sort().slice(0, MAX_PAGE_SIZE), [singles]);
@@ -238,7 +250,7 @@ export function SpawnPointsByMap({
     <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />}>
       <Typography
         variant="subtitle2"
-        fontSize={isMobile ? undefined : 24}
+        fontSize={titleSize}
         color={activeGroup && !isSingle ? "primary" : "text.primary"}
         fontWeight={700}
         sx={{ cursor: activeGroup && !isSingle ? "pointer" : "default" }}
@@ -248,10 +260,10 @@ export function SpawnPointsByMap({
       >
         {rootLabel}
       </Typography>
-      {activeGroup && (
+      {activeGroup && !(compact && isSingle) && (
         <Typography
           variant="subtitle2"
-          fontSize={isMobile ? undefined : 24}
+          fontSize={titleSize}
           color="text.primary"
           fontWeight={700}
         >
@@ -274,7 +286,20 @@ export function SpawnPointsByMap({
           Voltar
         </Button>
       )}
-      {activeGroup?.mapId && (
+      {activeGroup?.mapId && compact && (
+        <Tooltip title={`Abrir no mapa interativo: ${activeGroup.name}`}>
+          <IconButton
+            size="small"
+            color="primary"
+            component={RouterLink}
+            to={mapRoute(activeGroup.mapId)}
+            aria-label="Abrir no mapa interativo"
+          >
+            <LaunchIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
+      {activeGroup?.mapId && !compact && (
         <Button
           size="small"
           variant="outlined"
@@ -302,7 +327,7 @@ export function SpawnPointsByMap({
         {!activeGroup && (
           <Grid container spacing={1.5}>
             {groups.map((group) => (
-              <Grid size={{ xs: 12, sm: 6, md: 4 }} key={group.id}>
+              <Grid size={compact ? 12 : { xs: 12, sm: 6, md: 4 }} key={group.id}>
                 <DataCard
                   onClick={() => setSelectedId(group.id)}
                   sx={{
@@ -333,8 +358,64 @@ export function SpawnPointsByMap({
           </Grid>
         )}
 
+        {/* Nível 1 compacto: uma linha por local; o mini-mapa só quando há o que desenhar nele */}
+        {activeGroup && compact && (
+          <Stack spacing={1.5}>
+            {rowIds.length > 0 && (
+              <Stack divider={<Divider />}>
+                {visibleRows.map((id) => {
+                  const location = locationById.get(id);
+                  const resolved = references.find({ kind: "location", extId: id });
+                  return (
+                    <LocationRow
+                      key={id}
+                      extId={id}
+                      location={location}
+                      name={resolved?.name ?? undefined}
+                      parentName={
+                        location?.parent
+                          ? locationById.get(location.parent)?.name ?? citedReferences.name({ kind: "location", extId: location.parent })
+                          : undefined
+                      }
+                      registered={Boolean(location ?? resolved?.resolvedKind)}
+                      ambiguous={rowIds.some((other) => other !== id && rowLabel(other) === rowLabel(id))}
+                    />
+                  );
+                })}
+              </Stack>
+            )}
+            {rowIds.length > visibleRows.length && (
+              <Button size="small" onClick={() => setShowAll(true)} sx={{ textTransform: "none", alignSelf: "center" }}>
+                Mostrar todos os {rowIds.length} locais
+              </Button>
+            )}
+            {unplaced &&
+              groupOccurrences(unplaced.points, filter).map((occurrence) => (
+                <OccurrenceDetails
+                  key={occurrence.point.extId}
+                  occurrence={occurrence}
+                  filter={filter}
+                  references={references}
+                  zonesShown={false}
+                  compact
+                />
+              ))}
+            {activeMapDoc &&
+              (activeGroup.points.some((point) => point.position) || rowIds.some((id) => locationById.get(id)?.area)) && (
+                <MiniMapPreview
+                  mapDoc={activeMapDoc}
+                  points={activeGroup.points}
+                  references={references}
+                  filter={filter}
+                  locations={mapLocations}
+                  height={180}
+                />
+              )}
+          </Stack>
+        )}
+
         {/* Nível 1: um card por local e o mini-mapa */}
-        {activeGroup && (
+        {activeGroup && !compact && (
           <Stack spacing={2}>
             <Divider />
 

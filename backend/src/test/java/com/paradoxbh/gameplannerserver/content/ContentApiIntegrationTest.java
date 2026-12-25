@@ -3,6 +3,7 @@ package com.paradoxbh.gameplannerserver.content;
 import static com.paradoxbh.gameplannerserver.query.QueryJson.and;
 import static com.paradoxbh.gameplannerserver.query.QueryJson.or;
 import static com.paradoxbh.gameplannerserver.query.QueryJson.rule;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasItem;
@@ -501,6 +502,56 @@ class ContentApiIntegrationTest extends ContentApiTest {
         mvc.perform(get(media, game, "novo")).andExpect(jsonPath("$.length()").value(0));
         mvc.perform(delete(media + "/{usage}/{mediaId}", game, "novo", "screenshot", shot).with(as("editor")))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void imagesHaveADescriptionAndLocationsAcceptMoreUsages() throws Exception {
+        String shot = newMedia();
+        String location = "/api/v1/games/{game}/locations/{id}";
+        String media = location + "/media";
+        send(put(location, game, "caverna"), "editor", json("{ 'name': 'Caverna', 'locationType': 'cave' }"))
+                .andExpect(status().is2xxSuccessful());
+
+        send(post(media, game, "caverna"), "editor",
+                json("{ 'usage': 'entrance', 'mediaId': '%s', 'description': '  Atrás da cachoeira  ' }".formatted(shot)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$[0].usage").value("entrance"))
+                .andExpect(jsonPath("$[0].description").value("Atrás da cachoeira"));
+
+        // Quem não manda descrição (importador, cliente antigo) não apaga a que existe, nem gera revisão.
+        String bare = "{ 'usage': 'entrance', 'mediaId': '%s' }".formatted(shot);
+        send(post(media, game, "caverna"), "editor", json(bare))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].description").value("Atrás da cachoeira"));
+        send(put(media, game, "caverna"), "editor", json("[ " + bare + " ]"))
+                .andExpect(jsonPath("$[0].description").value("Atrás da cachoeira"));
+        String document = json("{ 'name': 'Caverna', 'locationType': 'cave', 'media': [ " + bare + " ] }");
+        int before = revisionCount("caverna");
+        send(put(location, game, "caverna"), "editor", document)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.media[0].description").value("Atrás da cachoeira"));
+        assertThat(revisionCount("caverna")).isEqualTo(before);
+
+        // Reenviar a mesma imagem troca a descrição; vazia apaga.
+        send(post(media, game, "caverna"), "editor",
+                json("{ 'usage': 'entrance', 'mediaId': '%s', 'description': 'Lado norte' }".formatted(shot)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].description").value("Lado norte"));
+        send(post(media, game, "caverna"), "editor",
+                json("{ 'usage': 'entrance', 'mediaId': '%s', 'description': '' }".formatted(shot)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].description").doesNotExist());
+
+        send(post(media, game, "caverna"), "editor",
+                json("{ 'usage': 'entrance', 'mediaId': '%s', 'description': '%s' }".formatted(shot, "x".repeat(501))))
+                .andExpect(status().isBadRequest());
+        // Os usos novos são só de local.
+        send(post(ITEM + "/media", game, "foto"), "editor", json(bare)).andExpect(status().isBadRequest());
+    }
+
+    private int revisionCount(String extId) {
+        return jdbc.sql("SELECT count(*) FROM content_revision WHERE game_id = :game AND kind = 'location' AND ext_id = :ext")
+                .param("game", game).param("ext", extId).query(Integer.class).single();
     }
 
     @Test

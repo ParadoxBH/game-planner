@@ -200,6 +200,7 @@ export function ShopsDetailsPage({ gameId, shopId }: ShopsDetailsPageProps) {
               points={npcSpawns.data.content}
               filter={{ param: "entity", value: shop.npc }}
               references={spawnReferences}
+              compact
             />
           )}
         </Stack>
