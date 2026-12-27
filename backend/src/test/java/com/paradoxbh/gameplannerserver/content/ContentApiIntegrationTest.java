@@ -549,6 +549,30 @@ class ContentApiIntegrationTest extends ContentApiTest {
         send(post(ITEM + "/media", game, "foto"), "editor", json(bare)).andExpect(status().isBadRequest());
     }
 
+    @Test
+    void locationsAreListedByTypeAndByWhereTheyAre() throws Exception {
+        String location = "/api/v1/games/{game}/locations/{id}";
+        send(put(location, game, "zona"), "editor", json("{ 'name': 'Zona', 'locationType': 'zone' }"));
+        send(put(location, game, "vila"), "editor",
+                json("{ 'name': 'Vila', 'locationType': 'structure', 'parent': 'zona' }"));
+        send(put(location, game, "torre"), "editor",
+                json("{ 'name': 'Torre', 'locationType': 'structure', 'parent': 'zona' }"));
+        for (String usage : List.of("minimap", "poi", "secret")) {
+            send(post(location + "/media", game, "vila"), "editor",
+                    json("{ 'usage': '%s', 'mediaId': '%s' }".formatted(usage, newMedia())))
+                    .andExpect(status().isCreated());
+        }
+
+        mvc.perform(get("/api/v1/games/{game}/locations/query/filters", game))
+                .andExpect(jsonPath("$.filters[0].options[*].value", contains("structure", "zone")))
+                .andExpect(jsonPath("$.filters[0].options[0].label").value("Estruturas"))
+                .andExpect(jsonPath("$.filters[0].options[0].count").value(2))
+                .andExpect(jsonPath("$.filters[1].options[*].label", contains("Zona")))
+                .andExpect(jsonPath("$.filters[1].options[0].count").value(2));
+        mvc.perform(query("/api/v1/games/{game}/locations", and(rule("type", "equal", "structure")), game))
+                .andExpect(jsonPath("$.content[*].extId", contains("torre", "vila")));
+    }
+
     private int revisionCount(String extId) {
         return jdbc.sql("SELECT count(*) FROM content_revision WHERE game_id = :game AND kind = 'location' AND ext_id = :ext")
                 .param("game", game).param("ext", extId).query(Integer.class).single();

@@ -1,5 +1,5 @@
 import { Link as RouterLink, useLocation } from "react-router-dom";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Alert, Avatar, Box, Breadcrumbs, Button, CircularProgress, Grid, Link, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import MapIcon from "@mui/icons-material/Map";
@@ -26,6 +26,7 @@ import { ContentLabel } from "../common/ContentLabel";
 import { DataCard } from "../common/DataCard";
 import { DetainItem } from "../common/DetainItem";
 import { StyledContainer } from "../common/StyledContainer";
+import { plain } from "../location/locationTabs";
 import { ApiShopCard, type ShopListView } from "../shop/ApiShopRenderers";
 import { occupantCategory, typeLabel, UNCATEGORIZED } from "./MapFilterDrawer";
 import { MapFocusedSpawns, type MapFocus } from "./MapFocusedSpawns";
@@ -44,6 +45,8 @@ import {
 
 /** Ícones em cada card de local. */
 const HIGHLIGHTS = 6;
+/** Resultados mostrados na busca de locais; acima disso, é melhor refinar. */
+const MAX_RESULTS = 60;
 
 interface OccupantCount {
   occupant: MarkerOccupant;
@@ -93,7 +96,7 @@ export const MapDashboard = ({
   focus,
 }: MapDashboardProps) => {
   const theme = useTheme();
-  const { pathname, search } = useLocation();
+  const { pathname, search: urlQuery } = useLocation();
   const { isMobile } = usePlatform();
   const { spacing: dtSpacing, borderRadius: dtRadius } = theme.designTokens;
   const shops = useContentList<ShopDocument>(gameId, "shops", { size: MAX_PAGE_SIZE, references: true });
@@ -104,6 +107,18 @@ export const MapDashboard = ({
   const currentId = current?.extId;
   const inside = useMemo(() => (currentId ? descendants(tree, currentId) : locations), [tree, currentId, locations]);
   const level = useMemo(() => groupByType(currentId ? (tree.children.get(currentId) ?? []) : tree.roots), [tree, currentId]);
+
+  // A busca vale para o nível em que foi digitada: abrir um resultado mostra o local, e não a busca nele.
+  const [typed, setTyped] = useState<{ level: string | undefined; text: string }>({ level: undefined, text: "" });
+  const search = typed.level === currentId ? typed.text : "";
+  const results = useMemo(() => {
+    const term = plain(search.trim());
+    if (!term) return null;
+    return inside.filter(
+      (location) =>
+        [location.name ?? "", location.extId, typeLabel(location.locationType ?? "region")].some((text) => plain(text).includes(term)),
+    );
+  }, [inside, search]);
 
   const scopedMarkers = useMemo(() => {
     if (!currentId) return markers;
@@ -176,7 +191,7 @@ export const MapDashboard = ({
 
   /** Este dashboard aberto em outro local (nulo, o mapa inteiro), mantendo o resto da URL. */
   const levelUrl = (extId: string | null) => {
-    const params = new URLSearchParams(search);
+    const params = new URLSearchParams(urlQuery);
     if (extId) params.set("location", extId);
     else params.delete("location");
     const query = params.toString();
@@ -217,7 +232,7 @@ export const MapDashboard = ({
 
   // Com hierarquia, os locais são o caminho para explorar o mapa; sem ela, só uma lista, depois do conteúdo.
   const hasLevels = tree.children.size > 0;
-  const locationSections = level.map((group) => {
+  const sectionsOf = (locationGroups: typeof level) => locationGroups.map((group) => {
     const repeated = repeatedNames(group.locations);
     return (
       <DetainItem
@@ -244,8 +259,13 @@ export const MapDashboard = ({
     );
   });
 
+  const locationSections = sectionsOf(level);
+
   return (
     <StyledContainer
+      search={{ placeholder: current ? "Pesquisar locais aqui dentro..." : "Pesquisar estruturas e locais..." }}
+      searchValue={search}
+      onChangeSearch={inside.length > 0 ? (text) => setTyped({ level: currentId, text }) : undefined}
       title={current ? (current.name ?? current.extId) : map.name}
       label={current ? "O que há neste local e dentro dele." : "Visão geral do que existe neste mapa."}
       actionsStart={
@@ -297,93 +317,110 @@ export const MapDashboard = ({
         {locationId && !current && !loadingLocations && !error && (
           <Alert severity="info">Esse local não existe neste mapa. Mostrando o mapa inteiro.</Alert>
         )}
-        <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(auto-fit, minmax(150px, 1fr))" } }}>
-          {stats.map((stat) => (
-            <DataCard key={stat.label} sx={{ p: dtSpacing.cardPadding, borderRadius: dtRadius }}>
-              <Stack direction="row" spacing={dtSpacing.itemGap} alignItems="center">
-                <Avatar
-                  sx={{ bgcolor: "rgba(255,255,255,0.03)", color: stat.color, width: 40, height: 40, border: 1, borderColor: "divider" }}
-                >
-                  {stat.icon}
-                </Avatar>
-                <Stack>
-                  <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1 }}>
-                    {stat.value}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary" fontWeight={700}>
-                    {stat.label}
-                  </Typography>
-                </Stack>
-              </Stack>
-            </DataCard>
-          ))}
-        </Box>
-        {loadingLocations && (
-          <Stack alignItems="center" sx={{ py: 4 }}>
-            <CircularProgress />
-          </Stack>
-        )}
-        {current && level.length === 0 && (
-          <Alert severity="info">Não há outros locais dentro deste. Em “Detalhar” está tudo o que se encontra nele.</Alert>
-        )}
-
-        <Grid container spacing={1}>
-          {hasLevels && locationSections}
-
-          {groups.map(({ category, entries }) => (
-            <DetainItem
-              key={category}
-              size={isMobile ? undefined : 6}
-              startIcon={<InventoryIcon color="primary" />}
-              label={categoryLabel(category)}
-              count={entries.length}
-            >
-              <Grid container spacing={dtSpacing.itemGap}>
-                {entries.map(({ occupant, count }) => {
-                  return (
-                    <Grid size={{ xs: 12, sm: 6, md: 4 }} key={`${occupant.kind ?? ""}:${occupant.extId}`}>
-                      <ContentLabel
-                        variant="contained"
-                        size="medium"
-                        fullWidth
-                        target={{ kind: occupant.kind, extId: occupant.extId }}
-                        resolved={{
-                          kind: occupant.kind,
-                          extId: occupant.extId,
-                          resolvedKind: occupant.name ? occupant.kind ?? "entity" : null,
-                          name: occupant.name,
-                          iconMediaId: occupant.iconMediaId,
-                        }}
-                        endAdornment={
-                          count > 1 && (
-                            <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 800 }}>
-                              x{count}
-                            </Typography>
-                          )
-                        }
-                      />
-                    </Grid>
-                  );
-                })}
-              </Grid>
-            </DetainItem>
-          ))}
-
-          <DetainItem size={isMobile ? undefined : 6} startIcon={<StorefrontIcon color="primary" />} label="Lojas" count={mapShops.length}>
-            {mapShops.length > 0 && (
-              <Grid container spacing={1}>
-                {mapShops.map((shop) => (
-                  <Grid size={{ xs: 6, md: 4 }} key={shop.extId}>
-                    <ApiShopCard shop={shop} variant="compact" view={shopView} />
-                  </Grid>
-                ))}
-              </Grid>
+        {results && (
+          <>
+            {results.length === 0 && <Alert severity="info">Nenhum local com “{search.trim()}”.</Alert>}
+            {results.length > MAX_RESULTS && (
+              <Alert severity="info">
+                Mostrando {MAX_RESULTS} de {results.length} locais. Escreva mais para refinar.
+              </Alert>
             )}
-          </DetainItem>
+            <Grid container spacing={1}>
+              {sectionsOf(groupByType(results.slice(0, MAX_RESULTS)))}
+            </Grid>
+          </>
+        )}
+        {!results && (
+          <>
+            <Box sx={{ display: "grid", gap: 1, gridTemplateColumns: { xs: "repeat(2, 1fr)", sm: "repeat(auto-fit, minmax(150px, 1fr))" } }}>
+              {stats.map((stat) => (
+                <DataCard key={stat.label} sx={{ p: dtSpacing.cardPadding, borderRadius: dtRadius }}>
+                  <Stack direction="row" spacing={dtSpacing.itemGap} alignItems="center">
+                    <Avatar
+                      sx={{ bgcolor: "rgba(255,255,255,0.03)", color: stat.color, width: 40, height: 40, border: 1, borderColor: "divider" }}
+                    >
+                      {stat.icon}
+                    </Avatar>
+                    <Stack>
+                      <Typography variant="h6" fontWeight={900} sx={{ lineHeight: 1 }}>
+                        {stat.value}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary" fontWeight={700}>
+                        {stat.label}
+                      </Typography>
+                    </Stack>
+                  </Stack>
+                </DataCard>
+              ))}
+            </Box>
+            {loadingLocations && (
+              <Stack alignItems="center" sx={{ py: 4 }}>
+                <CircularProgress />
+              </Stack>
+            )}
+            {current && level.length === 0 && (
+              <Alert severity="info">Não há outros locais dentro deste. Em “Detalhar” está tudo o que se encontra nele.</Alert>
+            )}
+
+            <Grid container spacing={1}>
+              {hasLevels && locationSections}
+
+              {groups.map(({ category, entries }) => (
+                <DetainItem
+                  key={category}
+                  size={isMobile ? undefined : 6}
+                  startIcon={<InventoryIcon color="primary" />}
+                  label={categoryLabel(category)}
+                  count={entries.length}
+                >
+                  <Grid container spacing={dtSpacing.itemGap}>
+                    {entries.map(({ occupant, count }) => {
+                      return (
+                        <Grid size={{ xs: 12, sm: 6, md: 4 }} key={`${occupant.kind ?? ""}:${occupant.extId}`}>
+                          <ContentLabel
+                            variant="contained"
+                            size="medium"
+                            fullWidth
+                            target={{ kind: occupant.kind, extId: occupant.extId }}
+                            resolved={{
+                              kind: occupant.kind,
+                              extId: occupant.extId,
+                              resolvedKind: occupant.name ? occupant.kind ?? "entity" : null,
+                              name: occupant.name,
+                              iconMediaId: occupant.iconMediaId,
+                            }}
+                            endAdornment={
+                              count > 1 && (
+                                <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 800 }}>
+                                  x{count}
+                                </Typography>
+                              )
+                            }
+                          />
+                        </Grid>
+                      );
+                    })}
+                  </Grid>
+                </DetainItem>
+              ))}
+
+              <DetainItem size={isMobile ? undefined : 6} startIcon={<StorefrontIcon color="primary" />} label="Lojas" count={mapShops.length}>
+                {mapShops.length > 0 && (
+                  <Grid container spacing={1}>
+                    {mapShops.map((shop) => (
+                      <Grid size={{ xs: 6, md: 4 }} key={shop.extId}>
+                        <ApiShopCard shop={shop} variant="compact" view={shopView} />
+                      </Grid>
+                    ))}
+                  </Grid>
+                )}
+              </DetainItem>
 
 
-          {!hasLevels && locationSections}
-        </Grid>
+              {!hasLevels && locationSections}
+            </Grid>
+          </>
+        )}
       </Stack>
     </StyledContainer>
   );

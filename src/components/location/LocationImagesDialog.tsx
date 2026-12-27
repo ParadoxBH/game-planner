@@ -117,7 +117,7 @@ export function LocationImagesDialog({ title, submitLabel, editing, saving = fal
                   <TextField
                     select
                     size="small"
-                    label="Tipo"
+                    label="Tipo da imagem"
                     value={image.usage}
                     disabled={saving}
                     onChange={(event) => change(image.id, { usage: event.target.value as MediaUsage })}

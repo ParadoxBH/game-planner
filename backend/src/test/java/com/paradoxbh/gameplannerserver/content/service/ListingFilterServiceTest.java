@@ -12,6 +12,7 @@ import com.paradoxbh.gameplannerserver.content.store.ContentHandler;
 import com.paradoxbh.gameplannerserver.content.store.EntityHandler;
 import com.paradoxbh.gameplannerserver.content.store.EventHandler;
 import com.paradoxbh.gameplannerserver.content.store.ItemHandler;
+import com.paradoxbh.gameplannerserver.content.store.LocationHandler;
 import com.paradoxbh.gameplannerserver.content.store.RecipeHandler;
 import com.paradoxbh.gameplannerserver.content.store.RedemptionCodeHandler;
 
@@ -24,6 +25,7 @@ class ListingFilterServiceTest {
             new CategoryHandler(null, null),
             new RecipeHandler(null, null, null),
             new EventHandler(null, null),
+            new LocationHandler(null, null),
             new RedemptionCodeHandler(null, null, null));
 
     @Test

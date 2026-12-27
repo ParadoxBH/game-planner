@@ -210,7 +210,7 @@ até 128 caracteres, sem `/ \ ? # % ;` e sem espaço nas pontas. Codifique na UR
 `mediaId` é o id devolvido por `POST /api/v1/media`, nunca um caminho de arquivo, e a mídia
 precisa existir (senão `422`). Usos aceitos: item e entidade `icon`, `screenshot`; categoria e
 evento `icon`, `banner`; receita `icon`; loja e categoria de loja `icon`, `banner`; mapa `icon`, `thumbnail`; local `icon`, `banner`,
-`screenshot`, `entrance`, `interior`, `layout`, `route`, `artwork`; ponto de spawn `icon`, `screenshot`; coleção e grupo de coleção `icon`, `banner`; código de resgate nenhum;
+`screenshot`, `minimap`, `poi`, `secret`, `entrance`, `interior`, `layout`, `route`, `artwork`; ponto de spawn `icon`, `screenshot`; coleção e grupo de coleção `icon`, `banner`; código de resgate nenhum;
 o próprio jogo, via `PATCH /api/v1/games/{jogo}`, `icon`, `capsule`,
 `thumbnail`, `banner`. A ordem dentro de cada uso é a da lista. A resposta traz `addedBy` e
 `addedAt` de cada imagem, que se mantêm enquanto ela continuar no mesmo uso. Entre vários

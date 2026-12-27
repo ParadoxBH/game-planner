@@ -19,7 +19,7 @@ export function referenceParam(target: Reference): string {
 }
 
 /** `map`: fundo de mapa, enviado com a variante `large`. */
-export type MediaUsage = "icon" | "capsule" | "thumbnail" | "banner" | "screenshot" | "map" | "entrance" | "interior" | "layout" | "route" | "artwork";
+export type MediaUsage = "icon" | "capsule" | "thumbnail" | "banner" | "screenshot" | "map" | "minimap" | "poi" | "secret" | "entrance" | "interior" | "layout" | "route" | "artwork";
 
 export interface MediaLink {
   usage: MediaUsage;

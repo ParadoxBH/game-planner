@@ -33,7 +33,7 @@ export interface LocationTabsState {
 }
 
 /** Sem acentos nem maiúsculas: "bau" acha "Baú". */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")

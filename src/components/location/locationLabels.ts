@@ -24,14 +24,17 @@ export function locationTypeLabel(type: string | null | undefined): string {
 
 /** Tipos de imagem de um local, na ordem do seletor. */
 export const LOCATION_IMAGE_USAGES: { usage: MediaUsage; label: string; hint: string }[] = [
-  { usage: "screenshot", label: "Captura de tela", hint: "Uma visão qualquer do local." },
+  { usage: "banner", label: "Banner", hint: "Faixa larga no topo do local; a mais nova é a exibida." },
+  { usage: "icon", label: "Ícone", hint: "Símbolo nas listas e no mapa; o mais novo é o exibido." },
+  { usage: "screenshot", label: "Screenshot", hint: "Uma visão qualquer do local." },
+  { usage: "minimap", label: "Minimapa", hint: "Captura do minimapa, para reconhecer o local por ele." },
+  { usage: "poi", label: "Ponto de interesse", hint: "Um lugar da estrutura que vale a visita." },
+  { usage: "secret", label: "Segredo", hint: "Passagem, baú ou sala escondida." },
   { usage: "entrance", label: "Entrada", hint: "Por onde se entra e como reconhecer." },
   { usage: "interior", label: "Interior", hint: "O local por dentro." },
   { usage: "layout", label: "Planta", hint: "Mapa ou planta das salas e andares." },
   { usage: "route", label: "Como chegar", hint: "O caminho ou a posição no mapa." },
   { usage: "artwork", label: "Arte", hint: "Arte oficial ou ilustração." },
-  { usage: "banner", label: "Banner", hint: "Faixa larga no topo do local; a mais nova é a exibida." },
-  { usage: "icon", label: "Ícone", hint: "Símbolo nas listas e no mapa; o mais novo é o exibido." },
 ];
 
 /** O mesmo limite da API. */

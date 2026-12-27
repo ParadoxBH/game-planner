@@ -35,7 +35,7 @@ function optionIcon(mediaId: string | null | undefined, label: string): React.Re
 
 /**
  * Menu do jogo lido da API: cada seção aparece quando o jogo tem conteúdo daquele tipo; entidades e
- * itens listam as categorias, receitas as bancadas e lojas as lojas.
+ * itens listam as categorias, locais os tipos, receitas as bancadas e lojas as lojas.
  */
 export function useNavigation(gameId: string | null) {
   const theme = useTheme();
@@ -46,6 +46,7 @@ export function useNavigation(gameId: string | null) {
   const entityFilters = useListingFilters(id, "entities");
   const shops = useContentList<ShopDocument>(id, "shops", { size: MAX_PAGE_SIZE, sort: "name" });
   const recipeFilters = useListingFilters(id, "recipes");
+  const locationFilters = useListingFilters(id, "locations");
   const { isAdmin, isOwner } = useGameAdmin(id);
   const { canEdit } = useGameEditor(id);
 
@@ -61,8 +62,23 @@ export function useNavigation(gameId: string | null) {
         icon: optionIcon(option.iconMediaId, option.label),
       }));
 
+    // Jogo com estruturas: a seção leva o nome delas e abre nelas. Sem (só zonas, por exemplo), são os locais.
+    const locationList = `${base}/locations/list`;
+    const locationTypes = filterOptions(locationFilters.data, locationList, "type");
+    const structures = locationTypes.find((option) => option.path === `${locationList}/structure`);
+
     const all: NavigationItem[] = [
       { id: "map", label: "Mapa", icon: <DataTypeIcon value="map" />, path: `${base}/map`, color: theme.palette.primary.main },
+      {
+        id: "locations",
+        label: structures ? "Estruturas" : "Locais",
+        icon: <DataTypeIcon value="location" />,
+        path: structures?.path ?? locationList,
+        color: "#26a69a",
+        isDropdown: true,
+        showAll: false,
+        options: [...locationTypes, { label: "Todos os locais", path: locationList }],
+      },
       {
         id: "entities",
         label: "Entidades",
@@ -150,6 +166,7 @@ export function useNavigation(gameId: string | null) {
     const kindOf: Record<string, string> = {
       simulador: "spawn_point",
       map: "map",
+      locations: "location",
       entities: "entity",
       items: "item",
       conjuntos: "collection",
@@ -163,7 +180,7 @@ export function useNavigation(gameId: string | null) {
     return all.filter(
       (item) => !kindOf[item.id] || count(kindOf[item.id]) > 0 || (canEdit && CREATABLE.has(item.id)),
     );
-  }, [gameId, theme, counts.data, itemFilters.data, entityFilters.data, shops.data, recipeFilters.data, isAdmin, isOwner, canEdit]);
+  }, [gameId, theme, counts.data, itemFilters.data, entityFilters.data, shops.data, recipeFilters.data, locationFilters.data, isAdmin, isOwner, canEdit]);
 
   return { menuItems };
 }

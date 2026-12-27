@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,7 +48,7 @@ import com.paradoxbh.gameplannerserver.query.QueryJson;
 /**
  * Filtros de tela de cada listagem: a busca e os seletores que o front desenha acima da lista, com
  * o QueryJson de cada opção. Filtro ou opção nova se acrescenta aqui, e o front passa a mostrá-la
- * sem mudança. Opções que são dados do jogo (categorias, raridades, bancadas, tipos de evento) são
+ * sem mudança. Opções que são dados do jogo (categorias, raridades, bancadas, tipos de evento e de local) são
  * lidas a cada pedido: cadastrar uma categoria já a põe no filtro.
  *
  * Na subida, cada filtro é conferido contra os campos do QueryBuilder do tipo: campo que não
@@ -86,6 +87,21 @@ public class ListingFilterService {
             "season", "Temporada",
             "mapa", "Mapa",
             "event", "Evento");
+
+    /** Rótulos dos tipos de local conhecidos, na ordem do filtro; tipo novo aparece com o próprio código, no fim. */
+    private static final Map<String, String> LOCATION_TYPES = new LinkedHashMap<>();
+
+    static {
+        LOCATION_TYPES.put("structure", "Estruturas");
+        LOCATION_TYPES.put("dungeon", "Masmorras");
+        LOCATION_TYPES.put("cave", "Cavernas");
+        LOCATION_TYPES.put("poi", "Pontos de interesse");
+        LOCATION_TYPES.put("zone", "Zonas");
+        LOCATION_TYPES.put("region", "Regiões");
+        LOCATION_TYPES.put("biome", "Biomas");
+        LOCATION_TYPES.put("location", "Localizações");
+        LOCATION_TYPES.put("spawner", "Geradores");
+    }
 
     /** O filtro e, quando as opções são dados do jogo, como lê-las. Sem {@code load}, as opções são fixas. */
     private record Spec(ListingFilter filter, Function<String, List<Option>> load) {
@@ -146,6 +162,11 @@ public class ListingFilterService {
         specs.put(EVENT, List.of(
                 new Spec(new ListingFilter("type", "Tipo", Display.TABS, null, "Todos", "type", null, null, List.of()),
                         this::eventTypes)));
+        specs.put(LOCATION, List.of(
+                new Spec(new ListingFilter("type", "Tipo", Display.SELECT, null, "Todos", "type", null, null, List.of()),
+                        this::locationTypes),
+                new Spec(new ListingFilter("parent", "Dentro de", Display.SELECT, null, "Todos", "parent", null, null,
+                        List.of()), this::locationParents)));
         specs.put(REDEMPTION_CODE, List.of(
                 fixed(new ListingFilter("active", "Validade", Display.SWITCH, null, null, null, "true", null, List.of(
                         Option.of("true", "Ocultar expirados", and(rule("active", "equal", true))))))));
@@ -317,6 +338,42 @@ public class ListingFilterService {
                 .list().stream()
                 .sorted(Comparator.comparing(Option::label))
                 .toList();
+    }
+
+    /** Tipos de local em uso no jogo, na ordem de LOCATION_TYPES. Local sem tipo não entra em nenhum. */
+    private List<Option> locationTypes(String gameId) {
+        List<String> order = List.copyOf(LOCATION_TYPES.keySet());
+        return jdbc.sql("""
+                SELECT location_type, count(*) AS total FROM location
+                WHERE game_id = :game AND location_type IS NOT NULL GROUP BY location_type
+                """)
+                .param("game", gameId)
+                .query((rs, rowNum) -> {
+                    String type = rs.getString("location_type");
+                    return new Option(type, LOCATION_TYPES.getOrDefault(type, type), null, rs.getLong("total"), null,
+                            null, null);
+                })
+                .list().stream()
+                .sorted(Comparator.comparingInt((Option option) -> order.contains(option.value())
+                        ? order.indexOf(option.value()) : order.size()).thenComparing(Option::label))
+                .toList();
+    }
+
+    /** Locais que têm outros diretamente dentro, pelo nome, com quantos. */
+    private List<Option> locationParents(String gameId) {
+        return jdbc.sql("""
+                SELECT l.parent_ext_id, r.name, r.icon_media_id, count(*) AS total
+                FROM location l
+                LEFT JOIN content_ref r ON r.game_id = l.game_id AND r.kind = 'location' AND r.ext_id = l.parent_ext_id
+                WHERE l.game_id = :game AND l.parent_ext_id IS NOT NULL
+                GROUP BY l.parent_ext_id, r.name, r.icon_media_id
+                ORDER BY coalesce(r.name, l.parent_ext_id), l.parent_ext_id
+                """)
+                .param("game", gameId)
+                .query((rs, rowNum) -> new Option(rs.getString("parent_ext_id"),
+                        labelOr(rs.getString("name"), rs.getString("parent_ext_id")), rs.getString("icon_media_id"),
+                        rs.getLong("total"), null, null, null))
+                .list();
     }
 
     private static String labelOr(String label, String code) {
