@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Ferramenta de console, NÃO é mod: lê a API pública do MetaForge e monta o mapa do Farever no formato da API do
+    Game Planner. Fica fora da GamePlannerDataminers.sln pelo mesmo motivo do ArcRaidersImport (.NET 9, sem Unity).
+    Como rodar: README.md desta pasta.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>FareverImport</AssemblyName>
+    <RootNamespace>GamePlanner.Farever</RootNamespace>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <CoreDir>..\..\mods\GamePlannerCore\</CoreDir>
+    <PortableCoreDir>..\..\mods\GamePlannerTerraria\Core\</PortableCoreDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(CoreDir)Api\ApiException.cs;$(CoreDir)Api\MultipartBody.cs" Link="Core\Api\%(Filename)%(Extension)" />
+    <Compile Include="$(PortableCoreDir)Api\GamePlannerClient.cs" Link="Core\Api\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Diagnostics\*.cs" Link="Core\Diagnostics\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Hashing\*.cs" Link="Core\Hashing\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Json\*.cs" Link="Core\Json\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Model\*.cs" Link="Core\Model\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Text\*.cs" Link="Core\Text\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Upload\*.cs" Link="Core\Upload\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)Mining\MinedDataset.cs" Link="Core\Mining\%(Filename)%(Extension)" />
+    <Compile Include="$(CoreDir)UI\AccountForm.cs" Link="Core\UI\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Conserta os polígonos das zonas: a API recusa anel que se cruza. -->
+    <PackageReference Include="NetTopologySuite" Version="2.6.0" />
+  </ItemGroup>
+
+</Project>

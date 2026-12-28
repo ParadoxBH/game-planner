@@ -25,6 +25,7 @@ dataminers/
     HeartopiaOffline/                extração offline do Heartopia (console .NET 9, fora da solução)
     ArcRaidersImport/                importação do ARC Raiders do RaidTheory/arcraiders-data (console .NET 9, fora da solução)
     HytaleOffline/                   minerador do Hytale pelo Assets.zip (console .NET 9, fora da solução)
+    FareverImport/                   mapa do Farever pela API do MetaForge (console .NET 9, fora da solução)
   bin/                               saída: ParadoxBH.GamePlanner.*.dll
 ```
 
@@ -157,3 +158,14 @@ dotnet run --project tools\HytaleOffline -- --upload --user <usuário>
 ```
 
 Mapeamento, dump bruto e próximos passos no [README da ferramenta](tools/HytaleOffline/README.md).
+
+## Farever (importação)
+
+Zonas, coletáveis, recursos, criaturas e pontos de interesse do mapa, pela API pública do MetaForge, que exige crédito
+com link no rodapé do site (já incluído no front).
+
+```powershell
+dotnet run --project tools\FareverImport -- --upload --user <usuário>
+```
+
+Mapeamento e regras de uso no [README da ferramenta](tools/FareverImport/README.md).

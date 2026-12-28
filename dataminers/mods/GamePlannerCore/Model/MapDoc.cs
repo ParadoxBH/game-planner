@@ -25,6 +25,22 @@ namespace GamePlanner.Core.Model
             .EndObject();
     }
 
+    /// <summary>
+    /// O que começa ligado ao abrir o mapa: tipos ("spawn" e tipos de local), categorias principais e entidades.
+    /// </summary>
+    public sealed class MapFilters : IJsonWritable
+    {
+        public List<string> Types = new List<string>();
+        public List<string> Categories = new List<string>();
+        public List<string> Entities = new List<string>();
+
+        public void WriteJson(JsonWriter w) => w.BeginObject()
+            .Field("types", Types)
+            .Field("categories", Categories)
+            .Field("entities", Entities)
+            .EndObject();
+    }
+
     public sealed class MapDoc : ContentDoc
     {
         public const string Procedural = "procedural";
@@ -35,6 +51,13 @@ namespace GamePlanner.Core.Model
 
         /// <summary>Extensão do mundo. Sem ela o desenho cai num retângulo padrão de 1000 × 1000.</summary>
         public MapBounds Bounds;
+
+        /// <summary>Zoom em que o mapa abre e o maior permitido. Nulos usam o padrão do site.</summary>
+        public int? MinZoom;
+        public int? MaxZoom;
+
+        /// <summary>Nulo começa com tudo ligado, o que num mapa de milhares de pontos não dá para ler.</summary>
+        public MapFilters DefaultFilters;
 
         /// <summary>Lado da grade do mundo, em unidades de jogo (a zona do Valheim é 64).</summary>
         public double? GridSize;
@@ -53,6 +76,10 @@ namespace GamePlanner.Core.Model
                 .Field("bounds", Bounds)
                 .Field("gridSize", GridSize)
                 .Field("weathers", Weathers);
+            // Só no JSON quando preenchidos: quem não usa manda o mesmo documento de antes.
+            if (MinZoom.HasValue) w.Field("minZoom", MinZoom);
+            if (MaxZoom.HasValue) w.Field("maxZoom", MaxZoom);
+            if (DefaultFilters != null) w.Field("defaultFilters", DefaultFilters);
         }
     }
 }

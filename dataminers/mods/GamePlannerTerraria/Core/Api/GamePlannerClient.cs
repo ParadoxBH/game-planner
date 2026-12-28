@@ -95,10 +95,11 @@ namespace GamePlanner.Core.Api
             public bool Created;
         }
 
-        public UploadResult UploadImage(byte[] content, string fileName, string mimeType, CancellationToken cancel)
+        /// <param name="large">Imagem de mapa: o servidor aceita até 40 MB e gera a variante de até 8192 px.</param>
+        public UploadResult UploadImage(byte[] content, string fileName, string mimeType, CancellationToken cancel, bool large = false)
         {
             MultipartBody body = MultipartBody.SingleFile("file", fileName, mimeType, content);
-            string raw = Send("POST", ApiPrefix + "/media", body.Bytes, body.ContentType, auth: true, cancel: cancel, timeout: 300_000);
+            string raw = Send("POST", ApiPrefix + "/media" + (large ? "?large=true" : ""), body.Bytes, body.ContentType, auth: true, cancel: cancel, timeout: 300_000);
             Dictionary<string, object> result = JsonReader.ParseObject(raw);
             return new UploadResult
             {

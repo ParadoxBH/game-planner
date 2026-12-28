@@ -17,3 +17,7 @@ tools/ArcRaidersImport/out/
 
 # Minerador do Hytale: dataset exportado e dump bruto (raw\), gerados do Assets.zip
 tools/HytaleOffline/out/
+
+# Importador do Farever: cache da API do MetaForge e dataset exportado
+tools/FareverImport/data/
+tools/FareverImport/out/
