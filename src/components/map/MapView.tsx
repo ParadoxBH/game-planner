@@ -389,7 +389,7 @@ function collectedState(marker: MapMarker, collectedAt: number | undefined, now:
 
 interface FilterBannerProps {
   label: string;
-  document: { name: string; media: MediaLink[] } | undefined;
+  document: { name: string | null; media: MediaLink[] } | undefined;
   /** A página do conteúdo filtrado. */
   to: string;
   onClear: () => void;
@@ -482,9 +482,6 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const { gameId = "", mapId: routeMapId, view: routeView } = useParams();
   const urlMapId = embedded?.mapId ?? routeMapId;
   const urlView = embedded ? "map" : routeView;
-  const embeddedLocationId = embedded?.locationId;
-  const embeddedCategory = embedded?.category ?? null;
-  const embeddedOccupant = embedded?.occupant ?? null;
   const focusItemId = embedded?.focus?.param === "item" ? embedded.focus.value : null;
   const focusField = embedded?.focusField ?? "occupant";
   const focusPoints = embedded?.focusPoints;
@@ -553,6 +550,13 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const selectedMap = mapList?.find((map) => map.extId === urlMapId);
   const selectedMapId = selectedMap?.extId;
   const urlFiltered = Boolean(filterItemId || filterEntityId);
+  // ?location= limita o mapa a um local, como na tela dele, com a categoria que estava escolhida lá. No dashboard o
+  // mesmo parâmetro é o local aberto na navegação, que precisa da lista inteira.
+  const showsMap = (urlView ?? selectedMap?.defaultView ?? selectedMap?.availableViews[0] ?? "map") === "map";
+  const filterLocationId = !embedded && showsMap ? searchParams.get("location") : null;
+  const scopeLocationId = embedded?.locationId ?? filterLocationId;
+  const scopeCategory = (embedded ? embedded.category : filterLocationId && searchParams.get("category")) || null;
+  const scopeOccupant = (embedded ? embedded.occupant : filterLocationId && searchParams.get("occupant")) || null;
 
   const markerFilter = useMemo(
     () =>
@@ -561,9 +565,9 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
         focusItemId && rule(focusField, "equal", `item:${focusItemId}`),
         filterEntityId && rule("occupant", "equal", `entity:${filterEntityId}`),
         focusEntityId && rule(focusField, "equal", `entity:${focusEntityId}`),
-        embeddedLocationId && rule("location", "equal", embeddedLocationId),
+        scopeLocationId && rule("location", "equal", scopeLocationId),
       ),
-    [filterItemId, filterEntityId, focusItemId, focusEntityId, focusField, embeddedLocationId],
+    [filterItemId, filterEntityId, focusItemId, focusEntityId, focusField, scopeLocationId],
   );
   // Layout do filtro montado pelo admin (o do mapa, senão o do jogo); sem layout, o filtro é automático.
   const mapLayouts = useMapLayouts(gameId);
@@ -586,13 +590,13 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const filterEntity = useContentDocument<EntityDocument>(gameId, "entities", filterEntityId);
 
   const markerList = markers.data?.content ?? EMPTY_MARKERS;
-  // Na tela de um local, só ele e os que ficam dentro dele.
+  // Limitado a um local, só ele e os que ficam dentro dele.
   const locationList = useMemo(() => {
     const all = locations.data ?? EMPTY_LOCATIONS;
-    return embeddedLocationId
-      ? all.filter((location) => location.extId === embeddedLocationId || location.parent === embeddedLocationId)
+    return scopeLocationId
+      ? all.filter((location) => location.extId === scopeLocationId || location.parent === scopeLocationId)
       : all;
-  }, [locations.data, embeddedLocationId]);
+  }, [locations.data, scopeLocationId]);
   const shortcutList = shortcuts.data?.content ?? EMPTY_SHORTCUTS;
   const shortcutReferences = useMemo(() => new ReferenceIndex(shortcuts.data?.references), [shortcuts.data]);
   // Como os marcadores, regra de evento só vale com um dos eventos ativos; com ?item= ou ?entity=, só a do filtro.
@@ -601,13 +605,13 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
       (spawnRules.data?.content ?? EMPTY_RULES).filter(
         (spawnRule) =>
           !spawnRule.position &&
-          (!embeddedLocationId || ruleZones(spawnRule, locationList).some((zone) => locationList.some((location) => location.extId === zone))) &&
+          (!scopeLocationId || ruleZones(spawnRule, locationList).some((zone) => locationList.some((location) => location.extId === zone))) &&
           ((spawnRule.events ?? []).length === 0 || spawnRule.events.some((event) => activeEventIds.includes(event))) &&
           (!focusPoints || focusPoints.some((point) => point.extId === spawnRule.extId)) &&
           (!filterItemId || (spawnRule.occupants ?? []).some((occupant) => occupant.kind === "item" && occupant.extId === filterItemId)) &&
           (!filterEntityId || (spawnRule.occupants ?? []).some((occupant) => occupant.kind === "entity" && occupant.extId === filterEntityId)),
       ),
-    [spawnRules.data, activeEventIds, filterItemId, filterEntityId, embeddedLocationId, focusPoints, locationList],
+    [spawnRules.data, activeEventIds, filterItemId, filterEntityId, scopeLocationId, focusPoints, locationList],
   );
   const stats = useMemo(
     () => computeFilterStats([...markerList, ...(zoneRules as unknown as MapMarker[])], locationList, shortcutList.length),
@@ -687,13 +691,13 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     [rotate, bounds],
   );
 
-  // Na tela de um local, o mapa abre na área dele; sem área, nos pontos.
+  // Limitado a um local, o mapa abre na área dele; sem área, nos pontos.
   const fitLatLngs = useMemo<[number, number][]>(() => {
-    if (!embeddedLocationId || !locations.data || !markers.data) return [];
-    const own = locationList.find((location) => location.extId === embeddedLocationId);
+    if (!scopeLocationId || !locations.data || !markers.data || markers.isPlaceholderData) return [];
+    const own = locationList.find((location) => location.extId === scopeLocationId);
     const area = parseWKTAreas(own?.area ?? null).flat(2);
     return (area.length > 0 ? area : markerList.map((marker) => parseWKTPoint(marker.position))).map(([x, y]) => toLatLng(x, y));
-  }, [embeddedLocationId, locations.data, markers.data, locationList, markerList, toLatLng]);
+  }, [scopeLocationId, locations.data, markers.data, markers.isPlaceholderData, locationList, markerList, toLatLng]);
 
   // Sem mapa na URL, abre o primeiro na visão padrão dele.
   useEffect(() => {
@@ -706,29 +710,31 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
 
   // Visão que o mapa não oferece volta para a padrão.
   useEffect(() => {
-    if (!embeddedLocationId && selectedMap && !availableViews.includes(viewMode)) {
+    if (!embedded && selectedMap && !availableViews.includes(viewMode)) {
       navigate(`/game/${gameId}/map/${encodeURIComponent(selectedMap.extId)}/${defaultView}`, { replace: true });
     }
-  }, [selectedMap, viewMode, availableViews.join(","), defaultView, gameId, navigate, embeddedLocationId]);
+  }, [selectedMap, viewMode, availableViews.join(","), defaultView, gameId, navigate, embedded]);
 
   useEffect(() => {
     setPreviewBounds(null);
   }, [selectedMapId]);
 
-  // De que são os filtros de partida: do mapa ou, na tela de um local, também da categoria escolhida nela.
-  const filtersKey = selectedMapId && embeddedLocationId ? `${selectedMapId}|${embeddedCategory ?? ""}|${embeddedOccupant ?? ""}` : selectedMapId;
+  // De que são os filtros de partida: do mapa ou, limitado a um local, também dele e da categoria escolhida.
+  const filtersKey = selectedMapId && scopeLocationId ? `${selectedMapId}|${scopeLocationId}|${scopeCategory ?? ""}|${scopeOccupant ?? ""}` : selectedMapId;
 
   // Filtros de partida, uma vez por mapa: os padrões do mapa ou tudo que há nele.
   useEffect(() => {
+    // Ao trocar o filtro da URL, os pontos do filtro anterior ficam na tela até os novos chegarem: não servem de base.
+    if (markers.isPlaceholderData) return;
     if (!selectedMap || !filtersKey || !markers.data || !locations.data || !mapLayouts.isFetched || urlFiltered || filtersFor === filtersKey) return;
-    if (embeddedLocationId) {
-      // Na tela de um local os padrões do mapa não valem: ela mostra tudo o que há nele, ou a categoria escolhida.
+    if (scopeLocationId) {
+      // Limitado a um local, os padrões do mapa não valem: mostra tudo o que há nele, ou a categoria escolhida.
       if (spawnRules.isPending) return;
       const shown = [...markerList, ...(zoneRules as unknown as MapMarker[])]
         .flatMap((marker) => marker.occupants)
         .filter((occupant) => {
-          if (embeddedOccupant) return occupant.extId === embeddedOccupant;
-          if (embeddedCategory) return occupant.categories.includes(embeddedCategory);
+          if (scopeOccupant) return occupant.extId === scopeOccupant;
+          if (scopeCategory) return occupant.categories.includes(scopeCategory);
           return layoutFilter?.startsVisible(occupant.extId) ?? true;
         });
       setVisibleTypes([...new Set([...stats.types.map(([type]) => type), SPAWN_TYPE])]);
@@ -765,6 +771,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     selectedMap,
     filtersKey,
     markers.data,
+    markers.isPlaceholderData,
     markerList,
     zoneRules,
     spawnRules.isPending,
@@ -774,9 +781,9 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     filtersFor,
     stats,
     layoutFilter,
-    embeddedLocationId,
-    embeddedCategory,
-    embeddedOccupant,
+    scopeLocationId,
+    scopeCategory,
+    scopeOccupant,
   ]);
 
   // O que surge depois dos filtros de partida (entidade, categoria ou tipo de local de um cadastro
@@ -984,7 +991,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   // Selecionado: o local do painel aberto (mesmo depois de seguir dele para uma entidade) ou, no mapa que mostra
   // um item ou entidade numa localização, ela.
   const selectedLocationId =
-    navigationStack.filter((item) => item.type === "location").at(-1)?.id ?? (embedded?.focus ? embeddedLocationId : undefined);
+    navigationStack.filter((item) => item.type === "location").at(-1)?.id ?? (embedded?.focus ? embedded.locationId : undefined);
   const locationElements = useMemo(
     () =>
       (urlFiltered ? EMPTY_LOCATIONS : locationList).map((location) => {
@@ -1436,9 +1443,9 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     }
   };
 
-  const clearUrlFilter = (param: string) => {
+  const clearUrlFilter = (...params: string[]) => {
     const next = new URLSearchParams(searchParams);
-    next.delete(param);
+    params.forEach((param) => next.delete(param));
     setSearchParams(next);
   };
 
@@ -1500,7 +1507,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
             >
               <Pane name="locationLabels" style={{ zIndex: 500 }} />
               <CursorTracker onMouseMove={setCursorCoords} onZoom={setZoom} />
-              {embedded && <FitTo latlngs={fitLatLngs} />}
+              {scopeLocationId && <FitTo key={scopeLocationId} latlngs={fitLatLngs} />}
               <MapEventsHandler
                 onClick={handleMapClick}
                 onDoubleClick={finishPolygon}
@@ -1694,6 +1701,14 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
                 document={filterEntity.data}
                 to={contentRoute(gameId, "entity", filterEntityId)!}
                 onClear={() => clearUrlFilter("entity")}
+              />
+            )}
+            {filterLocationId && (
+              <FilterBanner
+                label="VISUALIZANDO LOCAL"
+                document={locationList.find((location) => location.extId === filterLocationId)}
+                to={contentRoute(gameId, "location", filterLocationId)!}
+                onClear={() => clearUrlFilter("location", "category", "occupant")}
               />
             )}
             {markers.data?.truncated && (

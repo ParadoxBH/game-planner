@@ -174,6 +174,10 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
   const mapLink = document.map
     ? { to: contentRoute(gameId, "map", document.map)!, name: references.name({ kind: "map", extId: document.map }) }
     : null;
+  // O mapa interativo abre limitado a este local e à categoria escolhida aqui.
+  const interactiveMapLink = mapLink
+    ? `${mapLink.to}/map?${new URLSearchParams({ location: document.extId, ...(category && { category }), ...(occupant && { occupant }) })}`
+    : null;
   const parentLink = document.parent
     ? { to: contentRoute(gameId, "location", document.parent)!, name: references.name({ kind: "location", extId: document.parent }) }
     : null;
@@ -242,10 +246,10 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
       icon: <MapIcon />,
       content: (
         <>
-          {mapLink && (
+          {interactiveMapLink && (
             <Button
               component={Link}
-              to={mapLink.to}
+              to={interactiveMapLink}
               size="small"
               variant="outlined"
               startIcon={<Launch fontSize="small" />}
