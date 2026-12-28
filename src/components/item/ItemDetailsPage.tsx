@@ -172,7 +172,7 @@ export function ItemDetailsPage() {
               <DetailField label="Descrição">
                 {item.summary && <Typography variant="body2">{item.summary}</Typography>}
                 {item.description && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
                     {item.description}
                   </Typography>
                 )}
