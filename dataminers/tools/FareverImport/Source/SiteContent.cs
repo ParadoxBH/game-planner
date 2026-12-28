@@ -18,17 +18,25 @@ namespace GamePlanner.Farever.Source
         private const string Everything = "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[],\"groups\":[]}";
 
         public readonly List<EntityDoc> Entities;
-        public readonly HashSet<string> Items;
+        public readonly Dictionary<string, ItemDoc> Items;
+        public readonly HashSet<string> Recipes;
         public readonly HashSet<string> Categories;
         public readonly HashSet<string> Rarities;
+        public readonly HashSet<string> Attributes;
+
+        private readonly HashSet<string> _withIcon = new HashSet<string>();
+        private readonly HashSet<string> _edited = new HashSet<string>();
 
         private SiteContent(HttpClient http, string root)
         {
             Entities = Query(http, root + "/entities").Select(Entity).ToList();
-            Items = Query(http, root + "/items").Select(doc => doc.GetString("extId")).ToHashSet();
+            Items = Query(http, root + "/items").Select(Item).ToDictionary(item => item.ExtId);
+            Recipes = Query(http, root + "/recipes").Select(doc => doc.GetString("extId")).ToHashSet();
             Categories = Query(http, root + "/categories").Select(doc => doc.GetString("extId")).ToHashSet();
             Rarities = Objects(JsonReader.Parse(Send(http, HttpMethod.Get, root + "/rarities", null)) as List<object>)
                 .Select(doc => doc.GetString("code")).ToHashSet();
+            Attributes = Objects(JsonReader.Parse(Send(http, HttpMethod.Get, root + "/attributes", null)) as List<object>)
+                .Select(doc => doc.GetString("key")).ToHashSet();
         }
 
         public static SiteContent Load(string api, string gameId)
@@ -58,8 +66,38 @@ namespace GamePlanner.Farever.Source
             return response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
         }
 
+        public bool HasIcon(ContentDoc doc) => _withIcon.Contains(doc.Kind + "/" + doc.ExtId);
+
+        /// <summary>Tem mais de uma versão no site: nome, descrição e preço de lá valem mais que os daqui.</summary>
+        public bool IsEdited(ContentDoc doc) => _edited.Contains(doc.Kind + "/" + doc.ExtId);
+
         /// <summary>Media fica nulo de propósito: assim o servidor mantém as imagens ligadas.</summary>
-        private static EntityDoc Entity(Dictionary<string, object> doc)
+        private T Track<T>(T doc, Dictionary<string, object> source) where T : ContentDoc
+        {
+            string key = doc.Kind + "/" + doc.ExtId;
+            if (Objects(source.GetArray("media")).Any(media => media.GetString("usage") == "icon")) _withIcon.Add(key);
+            if ((source.GetObject("meta")?.GetInt("revision") ?? 1) > 1) _edited.Add(key);
+            return doc;
+        }
+
+        private ItemDoc Item(Dictionary<string, object> doc) => Track(new ItemDoc
+        {
+            ExtId = doc.GetString("extId"),
+            Name = doc.GetString("name"),
+            Summary = doc.GetString("summary"),
+            Description = doc.GetString("description"),
+            RarityCode = doc.GetString("rarityCode"),
+            Level = doc.GetInt("level"),
+            BaseBuyPrice = Number(doc, "baseBuyPrice"),
+            BaseSellPrice = Number(doc, "baseSellPrice"),
+            Currency = doc.GetObject("currency") is { } currency ? new Reference(currency.GetString("kind"), currency.GetString("extId")) : null,
+            VariantOf = doc.GetString("variantOf"),
+            Attributes = doc.GetObject("attributes") ?? new Dictionary<string, object>(),
+            Categories = Strings(doc, "categories"),
+            Events = Strings(doc, "events"),
+        }, doc);
+
+        private EntityDoc Entity(Dictionary<string, object> doc)
         {
             var entity = new EntityDoc
             {
@@ -82,7 +120,7 @@ namespace GamePlanner.Farever.Source
             foreach (Dictionary<string, object> row in Objects(doc.GetArray("requirements")))
                 entity.Requirements.Add(new Requirement(Target(row), Number(row, "amount") ?? 1, row.GetBool("notConsumed"),
                     row.GetInt("level"), row.GetString("levelOperator")));
-            return entity;
+            return Track(entity, doc);
         }
 
         private static Reference Target(Dictionary<string, object> row)

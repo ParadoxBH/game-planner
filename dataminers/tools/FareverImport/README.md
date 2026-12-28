@@ -1,7 +1,7 @@
 # FareverImport
 
 Importa o mapa do Farever (Siagarta) da [API pública do MetaForge](https://metaforge.app/api-access/farever).
-Com `--creatures`, lê o loot e os status das criaturas do jogo instalado ([seção própria](#criaturas-loot-e-status)).
+Com `--content`, lê criaturas, itens, receitas e ícones do jogo instalado ([seção própria](#criaturas-itens-e-ícones)).
 **Não é mod**: os arquivos do jogo só são lidos. O mapa são duas requisições por execução:
 
 - `/api/farever/map`: todos os marcadores (documentada);
@@ -33,13 +33,14 @@ dotnet run --project tools\FareverImport -- --upload --user <usuário>
 | `--refresh` | desligado; ignora o cache de menos de um dia |
 | `--out <pasta>` | `tools\FareverImport\out` |
 | `--game <id>` | `farever` (criado no primeiro envio, precisa de `platform_admin`) |
-| `--creatures` | desligado; em vez do mapa, faz o loot e os status |
+| `--content` | desligado; em vez do mapa, faz criaturas, itens, receitas e ícones |
 | `--game-dir <pasta>` | achada pela Steam |
 | `--upload`, `--api <url>`, `--user <usuário>` | como no ArcRaidersImport |
 
 Reenviar é seguro, mas o documento vai inteiro: o que foi editado no site em algo importado volta ao que está aqui,
 inclusive a configuração do mapa. Imagens anexadas ficam. O envio nunca apaga: marcador que mudar de lugar no
-MetaForge ganha outro id, e o antigo precisa ser removido à mão.
+MetaForge ganha outro id, e o antigo precisa ser removido à mão. Depois de reenviar o mapa, rode o `--content` de novo: o
+mapa apaga o loot e os status das criaturas.
 
 ## O que vira o quê
 
@@ -64,19 +65,25 @@ contornos. A imagem tem 4096 × 4096 e cobre os
 limites acima. O arquivo fica fora do git e a ferramenta não o baixa: guarde uma cópia. A permissão da API do MetaForge
 cobre os dados, não a arte nem os ícones.
 
-## Criaturas: loot e status
+## Criaturas, itens e ícones
 
 ```powershell
 # confere sem enviar; parte do que está no site do --api (leitura sem senha)
-dotnet run --project tools\FareverImport -- --creatures --api <url>
-dotnet run --project tools\FareverImport -- --creatures --api <url> --upload --user <usuário>
+dotnet run --project tools\FareverImport -- --content --api <url>
+dotnet run --project tools\FareverImport -- --content --api <url> --upload --user <usuário>
 ```
 
 A fonte é o `data.cdb` (CastleDB, JSON) dentro de `res.light.pak`, sem criptografia. Envie o mapa antes: as criaturas são
 casadas pelo nome com as entidades do site. Os chefes de masmorra não estão no mapa e entram como entidades novas.
 
-**Não desfaz edições do site.** A entidade parte do documento que está lá; só mudam o nível, os atributos daqui e os
-drops de itens do jogo. Item, categoria e raridade que o site já tem não são reenviados.
+**Não desfaz edições do site.** Tudo parte do documento que está lá:
+
+- Entidade: só mudam o nível, os atributos daqui e os drops de itens do jogo.
+- Item com mais de uma revisão: ficam o nome, a descrição, a raridade, o preço e as categorias de lá; nível e atributos
+  daqui são atualizados.
+- Ícone só vai para quem não tem. Receita, categoria, raridade e definição de atributo que já existem não são reenviadas.
+
+Para refazer uma receita ou trocar um ícone depois de um patch, apague no site e envie de novo.
 
 O que vem direto do banco e o que é dedução nossa, porque a conta é feita pelo código do jogo:
 
@@ -87,3 +94,21 @@ O que vem direto do banco e o que é dedução nossa, porque a conta é feita pe
 - **Dedução:** inimigo com a flag `Unique` também usa a tabela `FoeUniqueDrops`, pelo nome dela.
 
 Quando a chance muda com o nível, fica a maior. Loot só do modo heroico ou que exige reputação fica de fora.
+
+### Itens
+
+Entram todos os itens com nome; de fora ficam os de teste (`Internal` em `Items/ItemDatasetBuilder.cs`) e os sem nome que
+nenhum drop cita. As receitas são as de profissão (`craft`, com a ferramenta no papel de bancada) e as combinações
+(`completable`: motes em fragmento, pacote perdido em completo).
+
+O que não vai, por não estar no banco ou não estar claro:
+
+- status principal e preço de venda dos equipamentos: o jogo calcula pelo nível;
+- preço 1, que é o que fica em quase tudo que não teve preço definido;
+- custo em ouro das receitas (`craft.cost`) e a tabela extra que elas sorteiam (`craft.loot`);
+- texto de habilidade com número que não se resolve: sai só o nome dela.
+
+### Ícones
+
+São os retratos de `res.pak` (`UI/Portraits`), DDS em BC7 convertidos para PNG. Quem só tem quadro de atlas fica sem.
+O arquivo tem 5,9 GB, mas só o índice e os retratos usados são lidos.

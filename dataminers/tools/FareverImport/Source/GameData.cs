@@ -17,17 +17,24 @@ namespace GamePlanner.Farever.Source
 
         private readonly Dictionary<string, JsonElement> _sheets;
 
-        private GameData(Dictionary<string, JsonElement> sheets) => _sheets = sheets;
+        public readonly string Folder;
+
+        private GameData(string folder, Dictionary<string, JsonElement> sheets)
+        {
+            Folder = folder;
+            _sheets = sheets;
+        }
 
         /// <summary>folder nulo: acha a instalação pela Steam.</summary>
         public static GameData Load(string folder)
         {
             folder ??= FindInstall() ?? throw new InvalidDataException("Farever não encontrado na Steam. Informe a pasta com --game-dir.");
-            byte[] json = PakFile.Read(Path.Combine(folder, Pak), Entry);
+            using var pak = new PakFile(Path.Combine(folder, Pak));
+            byte[] json = pak.Read(Entry) ?? throw new InvalidDataException(Entry + " não está em " + Pak + ".");
             try
             {
                 JsonElement root = JsonDocument.Parse(json).RootElement;
-                return new GameData(root.GetProperty("sheets").EnumerateArray()
+                return new GameData(folder, root.GetProperty("sheets").EnumerateArray()
                     .ToDictionary(sheet => sheet.GetProperty("name").GetString()));
             }
             catch (Exception e) when (e is JsonException || e is KeyNotFoundException)
@@ -40,10 +47,12 @@ namespace GamePlanner.Farever.Source
         public Dictionary<string, JsonElement> Lines(string sheet)
         {
             var lines = new Dictionary<string, JsonElement>();
-            foreach (JsonElement line in Sheet(sheet).Items("lines"))
+            foreach (JsonElement line in Rows(sheet))
                 if (line.Text("id") is { Length: > 0 } id) lines[id] = line;
             return lines;
         }
+
+        public IEnumerable<JsonElement> Rows(string sheet) => Sheet(sheet).Items("lines");
 
         /// <summary>Nomes das opções de uma coluna de flags, na ordem dos bits (o tipo vem como "10:A,B,C").</summary>
         public string[] FlagNames(string sheet, string column)

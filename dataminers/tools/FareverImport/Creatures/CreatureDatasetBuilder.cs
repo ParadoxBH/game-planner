@@ -1,12 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using GamePlanner.Core.Mining;
 using GamePlanner.Core.Model;
-using GamePlanner.Core.Text;
+using GamePlanner.Farever.Items;
 using GamePlanner.Farever.Mapping;
 using GamePlanner.Farever.Source;
 
@@ -14,7 +13,7 @@ namespace GamePlanner.Farever.Creatures
 {
     /// <summary>
     /// Loot e status das criaturas, somados às entidades que o site já tem (casadas pelo nome), mais os chefes de
-    /// masmorra, que não estão no mapa, e os itens que caem.
+    /// masmorra, que não estão no mapa.
     /// </summary>
     public sealed class CreatureDatasetBuilder
     {
@@ -38,61 +37,30 @@ namespace GamePlanner.Farever.Creatures
             new AttributeDefinitionDoc("knockback_immune", "Imune a empurrão", "Defesa", 13),
         };
 
-        /// <summary>Itens que o jogo sorteia na hora, sem nome no banco.</summary>
-        private static readonly Dictionary<string, string> GeneratedItems = new Dictionary<string, string>
-        {
-            { "WorldLoot", "Random Gear" },
-            { "WorldLootWithAffinity", "Random Gear (Class Affinity)" },
-            { "WorldRecipeWithJob", "Random Recipe" },
-            { "Mastery", "Random Rune" },
-        };
-
-        private static readonly (string Id, string Name) Miscellaneous = ("item-misc", "Diversos");
-
-        /// <summary>Tipo de item do jogo -> categoria no site. São mais de 100 tipos; aqui ficam os grupos.</summary>
-        private static readonly Dictionary<string, (string Id, string Name)> ItemCategories = new Dictionary<string, (string Id, string Name)>
-        {
-            { "CraftingComponent", ("item-materials", "Materiais") },
-            { "UpgradeComponent", ("item-upgrades", "Aprimoramentos") },
-            { "Augment", ("item-upgrades", "Aprimoramentos") },
-            { "Mastery", ("item-upgrades", "Aprimoramentos") },
-            { "Soulstone", ("item-upgrades", "Aprimoramentos") },
-            { "Food", ("item-food", "Comidas") },
-            { "Recipe", ("item-recipes", "Receitas") },
-            { "Mount", ("item-mounts", "Montarias") },
-            { "GearGlider", ("item-gliders", "Planadores") },
-            { "Consumable", ("item-consumables", "Consumíveis") },
-            { "Weapon", ("item-weapons", "Armas") },
-            { "Gear", ("item-gear", "Equipamentos") },
-        };
-
         private readonly SiteContent _site;
         private readonly MinedDataset _dataset;
         private readonly LootTables _loot;
         private readonly Bestiary _bestiary;
         private readonly Dictionary<string, JsonElement> _items;
-        private readonly Dictionary<string, JsonElement> _itemTypes;
-        private readonly Dictionary<string, JsonElement> _zones;
-        private readonly HashSet<string> _used = new HashSet<string>();
+        private readonly Portraits _portraits;
 
-        private CreatureDatasetBuilder(GameData data, SiteContent site, string gameId)
+        /// <summary>Itens citados nos drops.</summary>
+        public readonly HashSet<string> UsedItems = new HashSet<string>();
+
+        public CreatureDatasetBuilder(GameData data, SiteContent site, MinedDataset dataset, Portraits portraits)
         {
             _site = site;
-            _dataset = new MinedDataset(gameId, "Farever");
+            _dataset = dataset;
+            _portraits = portraits;
             _bestiary = new Bestiary(data);
             _loot = new LootTables(data);
             _items = data.Lines("item");
-            _itemTypes = data.Lines("itemType");
-            _zones = data.Lines("zone");
-            AddRarities(data);
         }
 
-        public static MinedDataset Build(GameData data, SiteContent site, string gameId) =>
-            new CreatureDatasetBuilder(data, site, gameId).Build();
-
-        private MinedDataset Build()
+        public void Build()
         {
-            foreach (AttributeDefinitionDoc definition in Definitions) _dataset.Define(definition);
+            foreach (AttributeDefinitionDoc definition in Definitions)
+                if (!_site.Attributes.Contains(definition.Key)) _dataset.Define(definition);
             ILookup<string, Bestiary.Unit> units = _bestiary.Named().ToLookup(unit => Key(unit.Name));
             var known = new HashSet<string>();
 
@@ -122,9 +90,6 @@ namespace GamePlanner.Farever.Creatures
                     Categories = { MarkerCatalog.Creatures, Bosses },
                 }, bosses);
             }
-
-            AddItems();
-            return _dataset;
         }
 
         private static string Key(string name) => name.Trim().Replace('’', '\'').ToLowerInvariant();
@@ -152,6 +117,7 @@ namespace GamePlanner.Farever.Creatures
             List<Bestiary.Unit> levelled = units.Where(unit => unit.Level > 0).ToList();
             if (levelled.Count > 0) SetStats(entity, levelled.MinBy(unit => unit.Level), levelled.MaxBy(unit => unit.MaxLevel));
             SetDrops(entity, levelled);
+            if (!_site.HasIcon(entity)) entity.IconImage = units.Select(unit => _portraits.Of(unit.Line)).FirstOrDefault(icon => icon != null);
             _dataset.Add(entity);
         }
 
@@ -207,81 +173,13 @@ namespace GamePlanner.Farever.Creatures
                 }
             }
 
-            HashSet<string> ours = _items.Keys.Select(ItemId).ToHashSet();
+            HashSet<string> ours = _items.Keys.Select(ItemDatasetBuilder.Id).ToHashSet();
             entity.Drops.RemoveAll(drop => drop.Target.Kind == ContentKinds.Item && ours.Contains(drop.Target.ExtId));
             foreach ((string item, LootChance drop) in best.OrderByDescending(pair => pair.Value.Chance).ThenBy(pair => pair.Key, StringComparer.Ordinal))
             {
                 if (!_items.ContainsKey(item)) continue;
-                _used.Add(item);
-                entity.Drops.Add(new Drop(Reference.Item(ItemId(item)), drop.Min, drop.Max > drop.Min ? drop.Max : null, Math.Round(drop.Chance, 6)));
-            }
-        }
-
-        // ------------------------------------------------------------------ itens
-
-        private static string ItemId(string id) => ExtId.Sanitize(id);
-
-        /// <summary>Item que o site já tem não é reenviado: o que foi editado lá fica.</summary>
-        private void AddItems()
-        {
-            foreach (string id in _used.OrderBy(id => id, StringComparer.Ordinal))
-            {
-                if (_site.Items.Contains(ItemId(id))) continue;
-                JsonElement line = _items[id];
-                var item = new ItemDoc { ExtId = ItemId(id), Name = ItemName(id), RarityCode = line.Text("rarity"), Description = Description(line) };
-                if (item.Name == null)
-                {
-                    item.Name = id;
-                    _dataset.Warn("Item sem nome no jogo: " + id);
-                }
-                item.Categories.Add(Category(line.Text("type")));
-                _dataset.Add(item);
-            }
-        }
-
-        private string ItemName(string id)
-        {
-            if (GeneratedItems.TryGetValue(id, out string generated)) return generated;
-            if (!_items.TryGetValue(id, out JsonElement line)) return null;
-            if (line.Get("texts")?.Text("name") is { Length: > 0 } name) return name;
-            // Receita sem nome leva o do que ela ensina.
-            const string recipe = "Recipe_";
-            return id.StartsWith(recipe, StringComparison.Ordinal) && ItemName(id.Substring(recipe.Length)) is { } product ? "Recipe: " + product : null;
-        }
-
-        /// <summary>O texto cita zonas como [Z1_Region]. Com marcador que não se resolve, fica sem descrição.</summary>
-        private string Description(JsonElement line)
-        {
-            string text = line.Get("texts")?.Text("flavorDesc");
-            if (text == null) return null;
-            text = Regex.Replace(text, @"\[(\w+)\]", match =>
-                _zones.TryGetValue(match.Groups[1].Value, out JsonElement zone) ? zone.Get("texts")?.Text("name") ?? match.Value : match.Value);
-            return text.Contains("::") || text.Contains('[') ? null : text;
-        }
-
-        /// <summary>O tipo do jogo, ou o mais próximo de que ele herda, que tenha categoria aqui.</summary>
-        private string Category(string type)
-        {
-            for (; type != null && _itemTypes.TryGetValue(type, out JsonElement line); type = line.Text("inherit"))
-                if (ItemCategories.TryGetValue(type, out (string Id, string Name) category)) return Category(category);
-            return Category(Miscellaneous);
-        }
-
-        private string Category((string Id, string Name) category)
-        {
-            if (!_site.Categories.Contains(category.Id) && !_dataset.Contains("categories", category.Id))
-                _dataset.Add(new CategoryDoc(category.Id, category.Name, CategoryDoc.ForItem, primary: true));
-            return category.Id;
-        }
-
-        private void AddRarities(GameData data)
-        {
-            int ordinal = 0;
-            foreach ((string code, JsonElement line) in data.Lines("rarity"))
-            {
-                if (!_site.Rarities.Contains(code))
-                    _dataset.Add(new RarityDoc(code, line.Text("name"), "#" + line.Int("color").ToString("X6", CultureInfo.InvariantCulture), ordinal));
-                ordinal++;
+                UsedItems.Add(item);
+                entity.Drops.Add(new Drop(Reference.Item(ItemDatasetBuilder.Id(item)), drop.Min, drop.Max > drop.Min ? drop.Max : null, Math.Round(drop.Chance, 6)));
             }
         }
     }

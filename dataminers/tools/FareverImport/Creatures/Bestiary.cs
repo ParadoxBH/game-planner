@@ -46,7 +46,7 @@ namespace GamePlanner.Farever.Creatures
         public sealed class Unit
         {
             private readonly Bestiary _owner;
-            private readonly JsonElement _line;
+            public readonly JsonElement Line;
             private readonly List<JsonElement> _chain = new List<JsonElement>();
 
             public readonly string Id;
@@ -56,7 +56,7 @@ namespace GamePlanner.Farever.Creatures
             internal Unit(Bestiary owner, string id, JsonElement line)
             {
                 _owner = owner;
-                _line = line;
+                Line = line;
                 Id = id;
                 Name = Bestiary.Name(line);
                 int bits = line.Int("flags");
@@ -66,13 +66,13 @@ namespace GamePlanner.Farever.Creatures
             }
 
             /// <summary>0 nos bichinhos, que não têm nível nem status.</summary>
-            public int Level => _line.Int("lvl");
-            public int MaxLevel => Math.Max(Level, _line.Int("maxLvl"));
+            public int Level => Line.Int("lvl");
+            public int MaxLevel => Math.Max(Level, Line.Int("maxLvl"));
 
             /// <summary>Tabelas de loot fora do modo heroico: as próprias ou, sem elas, a da família.</summary>
             public IEnumerable<string> LootTables()
             {
-                JsonElement? props = _line.Get("props");
+                JsonElement? props = Line.Get("props");
                 string own = props?.Text("lootTable");
                 string boss = props?.Text("bossLootTable");
                 if (own == null && boss == null) own = FamilyTable();
@@ -81,7 +81,7 @@ namespace GamePlanner.Farever.Creatures
 
             private string FamilyTable()
             {
-                for (string type = _line.Text("type"); type != null && _owner._types.TryGetValue(type, out JsonElement line); type = line.Text("parent"))
+                for (string type = Line.Text("type"); type != null && _owner._types.TryGetValue(type, out JsonElement line); type = line.Text("parent"))
                     if (line.Text("lootTable") is { } table) return table;
                 return null;
             }
