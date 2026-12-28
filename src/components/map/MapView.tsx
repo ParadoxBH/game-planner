@@ -106,7 +106,7 @@ import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./S
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
 import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
-import { lastPosition, positionKey, readPosition, rememberPosition, withPosition, type MapPosition } from "./mapPosition";
+import { lastPosition, positionKey, readPosition, rememberPosition, withPosition } from "./mapPosition";
 import type { OccurrenceFocus } from "../location/occurrences";
 import { matchesConditions, type TimeOfDay } from "../../domain/spawn/conditions";
 import { ZoneContentsPanel } from "./ZoneContentsPanel";
@@ -230,11 +230,10 @@ const CursorTracker = ({ onMouseMove, onZoom }: { onMouseMove: (coords: [number,
 interface PositionInUrlProps {
   toLatLng: (x: number, y: number) => [number, number];
   toGame: (latlng: [number, number]) => [number, number];
-  onRemember: (position: MapPosition) => void;
 }
 
 /** Guarda na URL onde o mapa está, a cada movimento, e segue a posição de um link ou do Voltar do navegador. */
-const PositionInUrl = ({ toLatLng, toGame, onRemember }: PositionInUrlProps) => {
+const PositionInUrl = ({ toLatLng, toGame }: PositionInUrlProps) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigationType = useNavigationType();
   const { pathname } = useLocation();
@@ -248,11 +247,9 @@ const PositionInUrl = ({ toLatLng, toGame, onRemember }: PositionInUrlProps) => 
       if (window.location.pathname !== browserPath.current) return;
       const center = map.getCenter();
       const [x, y] = toGame([center.lat, center.lng]);
-      const position = { x, y, zoom: map.getZoom() };
-      onRemember(position);
       // Os parâmetros do endereço atual: os do render podem estar um movimento atrás.
       const current = new URLSearchParams(window.location.search);
-      const next = withPosition(current, position);
+      const next = withPosition(current, { x, y, zoom: map.getZoom() });
       // Substitui a entrada do histórico: o Voltar sai do mapa em vez de desfazer cada movimento.
       if (next.toString() !== current.toString()) setSearchParams(next, { replace: true });
     },
@@ -751,6 +748,12 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
       replace: true,
     });
   }, [urlMapId, mapList, gameId, navigate]);
+
+  // A posição do link, de quem o abriu ou do próprio movimento, é a última deste mapa.
+  useEffect(() => {
+    const position = embedded ? null : readPosition(searchParams);
+    if (position && selectedMapId) rememberPosition(gameId, selectedMapId, position);
+  }, [embedded, searchParams, gameId, selectedMapId]);
 
   // Visão que o mapa não oferece volta para a padrão.
   useEffect(() => {
@@ -1557,9 +1560,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               <Pane name="locationLabels" style={{ zIndex: 500 }} />
               <CursorTracker onMouseMove={setCursorCoords} onZoom={setZoom} />
               {scopeLocationId && !urlPosition && <FitTo key={scopeLocationId} latlngs={fitLatLngs} />}
-              {!embedded && (
-                <PositionInUrl toLatLng={toLatLng} toGame={toGame} onRemember={(position) => rememberPosition(gameId, selectedMap.extId, position)} />
-              )}
+              {!embedded && <PositionInUrl toLatLng={toLatLng} toGame={toGame} />}
               <MapEventsHandler
                 onClick={handleMapClick}
                 onDoubleClick={finishPolygon}
