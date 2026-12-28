@@ -12,6 +12,7 @@ using GamePlanner.Core.Mining;
 using GamePlanner.Core.Model;
 using GamePlanner.Core.UI;
 using GamePlanner.Core.Upload;
+using GamePlanner.Farever.Creatures;
 using GamePlanner.Farever.Mapping;
 using GamePlanner.Farever.Source;
 
@@ -19,7 +20,8 @@ namespace GamePlanner.Farever
 {
     /// <summary>
     /// Importação do mapa do Farever pela API pública do MetaForge: exporta o dataset em JSON para conferir e, com
-    /// --upload, envia para a API. Veja o README desta pasta.
+    /// --upload, envia para a API. Com --creatures, faz o mesmo com o loot e os status lidos do jogo instalado. Veja o
+    /// README desta pasta.
     ///
     /// Aberto com duplo clique (sem opções e com console próprio), vira interativo: pergunta se envia e espera
     /// uma tecla antes de fechar a janela.
@@ -78,16 +80,24 @@ namespace GamePlanner.Farever
             try
             {
                 string toolDir = ToolDirectory();
+                string outRoot = Path.GetFullPath(options.GetValueOrDefault("out") ?? Path.Combine(toolDir, "out"));
+                string gameId = options.GetValueOrDefault("game") ?? FareverDatasetBuilder.DefaultGameId;
+                if (options.ContainsKey("creatures"))
+                {
+                    MinedDataset creatures = CreatureDatasetBuilder.Build(GameData.Load(options.GetValueOrDefault("game-dir")),
+                        SiteContent.Load(ApiUrl(options), gameId), gameId);
+                    PrintSummary(creatures, DatasetExporter.Export(creatures, Path.Combine(outRoot, "creatures")));
+                    return options.ContainsKey("upload") ? Upload(creatures, options, outRoot, null) : ExitOk;
+                }
+
                 MetaForgeSource source = MetaForgeSource.Load(Path.Combine(toolDir, "data"), Path.Combine(toolDir, "places.json"),
                     options.ContainsKey("refresh"));
-                MinedDataset dataset = FareverDatasetBuilder.Build(source, options.GetValueOrDefault("game") ?? FareverDatasetBuilder.DefaultGameId,
-                    File.Exists(BackgroundFile()));
+                MinedDataset dataset = FareverDatasetBuilder.Build(source, gameId, File.Exists(BackgroundFile()));
 
-                string outRoot = Path.GetFullPath(options.GetValueOrDefault("out") ?? Path.Combine(toolDir, "out"));
                 PrintSummary(dataset, DatasetExporter.Export(dataset, outRoot));
 
                 if (!options.ContainsKey("upload")) return ExitOk;
-                return Upload(dataset, options, outRoot);
+                return Upload(dataset, options, outRoot, BackgroundFile());
             }
             catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException
                                       || e is HttpRequestException || e is OperationCanceledException || e is FormatException)
@@ -96,11 +106,15 @@ namespace GamePlanner.Farever
             }
         }
 
-        private static int Upload(MinedDataset dataset, Dictionary<string, string> options, string outRoot)
+        private static string ApiUrl(Dictionary<string, string> options) =>
+            (options.GetValueOrDefault("api") ?? "http://localhost:8080").TrimEnd('/');
+
+        /// <summary>background: arte do mapa enviada depois dos dados; nulo, nenhuma.</summary>
+        private static int Upload(MinedDataset dataset, Dictionary<string, string> options, string outRoot, string background)
         {
             var form = new AccountForm
             {
-                ApiUrl = (options.GetValueOrDefault("api") ?? "http://localhost:8080").TrimEnd('/'),
+                ApiUrl = ApiUrl(options),
                 Username = options.GetValueOrDefault("user") ?? "",
                 GameId = dataset.GameId,
                 IncludeImages = false,
@@ -124,7 +138,7 @@ namespace GamePlanner.Farever
             UploadProgress.View result = progress.Snapshot();
             Console.WriteLine(result.Status);
             if (result.State != UploadState.Done) return ExitError;
-            if (File.Exists(BackgroundFile()) && !UploadBackground(form, outRoot, cancel.Token)) return ExitUploadFailures;
+            if (File.Exists(background) && !UploadBackground(form, outRoot, cancel.Token)) return ExitUploadFailures;
             return uploader.FailureCount > 0 ? ExitUploadFailures : ExitOk;
         }
 
@@ -162,7 +176,7 @@ namespace GamePlanner.Farever
         private static void PrintSummary(MinedDataset dataset, string exported)
         {
             Console.WriteLine();
-            Console.WriteLine($"Entidades {dataset.Entities.Count}, locais {dataset.Locations.Count}, pontos {dataset.SpawnPoints.Count}, " +
+            Console.WriteLine($"Entidades {dataset.Entities.Count}, itens {dataset.Items.Count}, locais {dataset.Locations.Count}, pontos {dataset.SpawnPoints.Count}, " +
                               $"categorias {dataset.Categories.Count}");
             if (dataset.Warnings.Count > 0)
             {
@@ -187,10 +201,12 @@ namespace GamePlanner.Farever
                         break;
                     case "--upload":
                     case "--refresh":
+                    case "--creatures":
                         options[args[i].Substring(2)] = "";
                         break;
                     case "--out":
                     case "--game":
+                    case "--game-dir":
                     case "--api":
                     case "--user":
                         if (i + 1 >= args.Length) return null;
@@ -211,6 +227,9 @@ namespace GamePlanner.Farever
             Console.WriteLine(@"  --out <pasta>     saída (padrão: tools\FareverImport\out); grava em <out>\<jogo>");
             Console.WriteLine("  --game <id>       id do jogo na API (padrão: farever)");
             Console.WriteLine("  --refresh         busca de novo no MetaForge, mesmo com o cache de menos de um dia");
+            Console.WriteLine("  --creatures       em vez do mapa, loot e status das criaturas, lidos do jogo instalado e somados ao que");
+            Console.WriteLine("                    já está no site (--api)");
+            Console.WriteLine("  --game-dir <pasta> instalação do Farever (padrão: achada pela Steam)");
             Console.WriteLine("  --upload          além de exportar, envia para a API");
             Console.WriteLine("  --api <url>       endereço da API (padrão: http://localhost:8080)");
             Console.WriteLine("  --user <usuário>  conta que envia; a senha é pedida ou lida de " + PasswordVariable);

@@ -1,7 +1,8 @@
 # FareverImport
 
 Importa o mapa do Farever (Siagarta) da [API pública do MetaForge](https://metaforge.app/api-access/farever).
-**Não é mod e não lê o jogo.** São duas requisições por execução:
+Com `--creatures`, lê o loot e os status das criaturas do jogo instalado ([seção própria](#criaturas-loot-e-status)).
+**Não é mod**: os arquivos do jogo só são lidos. O mapa são duas requisições por execução:
 
 - `/api/farever/map`: todos os marcadores (documentada);
 - `/api/farever/map/zones/siagarta`: as fronteiras das zonas. O mapa do site usa, mas a documentação não lista, então
@@ -32,6 +33,8 @@ dotnet run --project tools\FareverImport -- --upload --user <usuário>
 | `--refresh` | desligado; ignora o cache de menos de um dia |
 | `--out <pasta>` | `tools\FareverImport\out` |
 | `--game <id>` | `farever` (criado no primeiro envio, precisa de `platform_admin`) |
+| `--creatures` | desligado; em vez do mapa, faz o loot e os status |
+| `--game-dir <pasta>` | achada pela Steam |
 | `--upload`, `--api <url>`, `--user <usuário>` | como no ArcRaidersImport |
 
 Reenviar é seguro, mas o documento vai inteiro: o que foi editado no site em algo importado volta ao que está aqui,
@@ -60,3 +63,27 @@ fronteiras (ilhas, cavernas na costa) e vão para a zona mais próxima. Nomes e 
 contornos. A imagem tem 4096 × 4096 e cobre os
 limites acima. O arquivo fica fora do git e a ferramenta não o baixa: guarde uma cópia. A permissão da API do MetaForge
 cobre os dados, não a arte nem os ícones.
+
+## Criaturas: loot e status
+
+```powershell
+# confere sem enviar; parte do que está no site do --api (leitura sem senha)
+dotnet run --project tools\FareverImport -- --creatures --api <url>
+dotnet run --project tools\FareverImport -- --creatures --api <url> --upload --user <usuário>
+```
+
+A fonte é o `data.cdb` (CastleDB, JSON) dentro de `res.light.pak`, sem criptografia. Envie o mapa antes: as criaturas são
+casadas pelo nome com as entidades do site. Os chefes de masmorra não estão no mapa e entram como entidades novas.
+
+**Não desfaz edições do site.** A entidade parte do documento que está lá; só mudam o nível, os atributos daqui e os
+drops de itens do jogo. Item, categoria e raridade que o site já tem não são reenviados.
+
+O que vem direto do banco e o que é dedução nossa, porque a conta é feita pelo código do jogo:
+
+- **Do banco:** níveis, tabelas de loot, quantidades e a curva por nível.
+- **Dedução:** vida e ataque (ordem dos multiplicadores e interpolação entre níveis), por isso "estimados" no site. Chefe de
+  masmorra é para um jogador, fora do modo heroico.
+- **Dedução:** tabela com a flag `Weights` sorteia uma linha pelo peso; as outras rolam cada linha à parte.
+- **Dedução:** inimigo com a flag `Unique` também usa a tabela `FoeUniqueDrops`, pelo nome dela.
+
+Quando a chance muda com o nível, fica a maior. Loot só do modo heroico ou que exige reputação fica de fora.

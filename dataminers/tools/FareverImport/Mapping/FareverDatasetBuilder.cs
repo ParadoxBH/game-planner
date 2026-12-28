@@ -214,7 +214,7 @@ namespace GamePlanner.Farever.Mapping
         private static string Title(string key) => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(key.Replace('-', ' '))
             .Replace("Bel Etir", "Bel-Etir");
 
-        private static string Slug(string text)
+        internal static string Slug(string text)
         {
             var plain = new StringBuilder();
             foreach (char c in text.Normalize(NormalizationForm.FormD))
