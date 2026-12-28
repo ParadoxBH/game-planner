@@ -144,6 +144,8 @@ const LABELED_LOCATION_TYPES = new Set(["location", "region", "biome"]);
 
 /** Fundo do mapa procedural, que não tem imagem: tudo o que não é bioma é mar. */
 const OCEAN = "#123a4a";
+/** O local selecionado: azul, para não se confundir com o laranja dos demais. */
+const SELECTED_COLOR = "#40a9ff";
 
 /**
  * Cor de um local desenhado. Cada bioma fica com um matiz próprio, tirado do código: uma paleta
@@ -979,6 +981,10 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     [locationList, markerList, zoneRules, groupKeyOf, groupLabel, groupRank, pushNavigation, canEdit],
   );
 
+  // Selecionado: o local do painel aberto (mesmo depois de seguir dele para uma entidade) ou, no mapa que mostra
+  // um item ou entidade numa localização, ela.
+  const selectedLocationId =
+    navigationStack.filter((item) => item.type === "location").at(-1)?.id ?? (embedded?.focus ? embeddedLocationId : undefined);
   const locationElements = useMemo(
     () =>
       (urlFiltered ? EMPTY_LOCATIONS : locationList).map((location) => {
@@ -992,6 +998,8 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
         const name = location.name ?? location.extId;
         const labeled = LABELED_LOCATION_TYPES.has(type);
         const color = locationColor(type, location.extId, theme.palette.primary.main);
+        // O selecionado é desenhado por cima, em azul; o daqui fica invisível, mas segue recebendo o clique.
+        const selected = location.extId === selectedLocationId;
         // Toda zona abre o popup com o que há nela; só a ferramenta de desenho ativa desliga o clique.
         const interactive = !activeTool;
         const entry = { label: name, secondary: typeLabel(type), kind: "location" as const, iconMediaId: null };
@@ -1019,7 +1027,14 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
                 eventHandlers={interactive ? { click: () => openZone(location.extId) } : undefined}
                 ref={interactive ? pickable(`location:${location.extId}`, { ...entry, size: 0, radius: 16 }) : undefined}
               >
-                <Tooltip permanent interactive={interactive} direction="center" className="location-label place-label" pane="locationLabels">
+                <Tooltip
+                  key={selected ? "selected" : "normal"}
+                  permanent
+                  interactive={interactive}
+                  direction="center"
+                  className={`location-label place-label${selected ? " place-label-selected" : ""}`}
+                  pane="locationLabels"
+                >
                   {name}
                 </Tooltip>
               </CircleMarker>
@@ -1030,7 +1045,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               key={location.extId}
               center={toLatLng(x, y)}
               radius={6}
-              pathOptions={{ color, fillColor: color, fillOpacity: 0.6, weight: 2 }}
+              pathOptions={{ color, fillColor: color, opacity: selected ? 0 : 1, fillOpacity: selected ? 0 : 0.6, weight: 2 }}
               interactive={interactive}
               eventHandlers={interactive ? { click: () => openZone(location.extId) } : undefined}
               ref={interactive ? pickable(`location:${location.extId}`, { ...entry, size: 0, radius: 10 }) : undefined}
@@ -1046,7 +1061,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
           <Polygon
             key={location.extId}
             positions={positions}
-            pathOptions={{ color, fillOpacity: 0.1, weight: 2 }}
+            pathOptions={{ color, opacity: selected ? 0 : 1, fillOpacity: selected ? 0 : 0.1, weight: 2 }}
             interactive={interactive}
             eventHandlers={interactive ? { click: () => openZone(location.extId) } : undefined}
             ref={interactive ? pickable(`location:${location.extId}`, { ...entry, areas, size: areasSize(areas), radius: 0 }) : undefined}
@@ -1067,8 +1082,26 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
       canEdit,
       pickable,
       openZone,
+      selectedLocationId,
     ],
   );
+
+  const selectedLocation = selectedLocationId ? locationList.find((location) => location.extId === selectedLocationId) : undefined;
+  const selectedElement = useMemo(() => {
+    if (!selectedLocation?.area) return null;
+    const style = { color: SELECTED_COLOR, fillColor: SELECTED_COLOR, weight: 3, className: "location-selected" };
+    if (selectedLocation.area.trim().toUpperCase().startsWith("POINT")) {
+      // O ponto de interesse é só o nome: quem pisca é ele.
+      if (locationTypeOf(selectedLocation) === "poi") return null;
+      const [x, y] = parseWKTPoint(selectedLocation.area);
+      return (
+        <CircleMarker key={selectedLocation.extId} center={toLatLng(x, y)} radius={8} interactive={false} pathOptions={{ ...style, fillOpacity: 0.7 }} />
+      );
+    }
+    const positions = parseWKTAreas(selectedLocation.area).map((polygon) => polygon.map((ring) => ring.map(([x, y]) => toLatLng(x, y))));
+    if (positions.length === 0) return null;
+    return <Polygon key={selectedLocation.extId} positions={positions} interactive={false} pathOptions={{ ...style, fillOpacity: 0.3 }} />;
+  }, [selectedLocation, toLatLng]);
 
   const categoryIcons = useMemo(
     () => new Map((categories.data?.content ?? []).map((category) => [category.extId, currentMedia(category.media, "icon") ?? null])),
@@ -1558,6 +1591,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               )}
 
               {locationElements}
+              {selectedElement}
               <PlaceLabelFit labels={locationElements} />
               {markerElements}
               {zoneElements}

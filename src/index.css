@@ -113,6 +113,30 @@ button:focus-visible {
   color: #ff4500 !important;
 }
 
+/* Local selecionado no mapa: azul piscando. */
+@keyframes location-selected-blink {
+  from { opacity: 1; }
+  to { opacity: 0.3; }
+}
+
+.location-selected {
+  animation: location-selected-blink 0.8s ease-in-out infinite alternate;
+}
+
+.place-label-selected,
+.place-label-selected:hover {
+  color: #40a9ff !important;
+  animation: location-selected-blink 0.8s ease-in-out infinite alternate;
+}
+
+/* Quem pede menos movimento no sistema vê só a cor. */
+@media (prefers-reduced-motion: reduce) {
+  .location-selected,
+  .place-label-selected {
+    animation: none;
+  }
+}
+
 .location-label::before {
   display: none !important;
 }
