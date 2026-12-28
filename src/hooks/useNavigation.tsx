@@ -62,22 +62,21 @@ export function useNavigation(gameId: string | null) {
         icon: optionIcon(option.iconMediaId, option.label),
       }));
 
-    // Jogo com estruturas: a seção leva o nome delas e abre nelas. Sem (só zonas, por exemplo), são os locais.
+    // Jogo com estruturas: a seção leva o nome delas. Sem (só zonas, por exemplo), são os locais.
     const locationList = `${base}/locations/list`;
     const locationTypes = filterOptions(locationFilters.data, locationList, "type");
-    const structures = locationTypes.find((option) => option.path === `${locationList}/structure`);
+    const hasStructures = locationTypes.some((option) => option.path === `${locationList}/structure`);
 
     const all: NavigationItem[] = [
       { id: "map", label: "Mapa", icon: <DataTypeIcon value="map" />, path: `${base}/map`, color: theme.palette.primary.main },
       {
         id: "locations",
-        label: structures ? "Estruturas" : "Locais",
+        label: hasStructures ? "Estruturas" : "Locais",
         icon: <DataTypeIcon value="location" />,
-        path: structures?.path ?? locationList,
+        path: locationList,
         color: "#26a69a",
         isDropdown: true,
-        showAll: false,
-        options: [...locationTypes, { label: "Todos os locais", path: locationList }],
+        options: locationTypes,
       },
       {
         id: "entities",

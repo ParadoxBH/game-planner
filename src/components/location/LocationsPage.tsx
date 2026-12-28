@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
-import { CircularProgress, Stack, Tooltip, Typography } from "@mui/material";
+import { CircularProgress, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
 import { ApiError } from "../../api/ApiError";
 import { MAX_PAGE_SIZE, type LocationDocument } from "../../api/content";
 import type { FilterValue, FilterValues } from "../../api/query";
@@ -20,7 +20,7 @@ import { ViewModeSelector } from "../common/ViewModeSelector";
 import { LocationCard } from "./LocationCard";
 import { locationImage, locationTypeLabel } from "./locationLabels";
 
-/** Lista de estruturas e demais locais, lida da API. O tipo fica no caminho; a busca e o resto, no QueryBuilder. */
+/** Lista de estruturas e demais locais, lida da API. O tipo fica no caminho e nas abas; a busca e o resto, no QueryBuilder. */
 export function LocationsPage() {
   const { gameId = "", type } = useParams<{ gameId: string; type?: string }>();
   const navigate = useNavigate();
@@ -58,16 +58,14 @@ export function LocationsPage() {
   const parentName = (location: LocationDocument) =>
     location.parent ? references.name({ kind: "location", extId: location.parent }) : undefined;
 
-  const typeName = type
-    ? (listing.data?.filters.find((filter) => filter.key === "type")?.options.find((option) => option.value === type)?.label ??
-      locationTypeLabel(type))
-    : "Locais";
+  const listPath = `/game/${gameId}/locations/list`;
+  const typePath = (value: string) => `${listPath}/${encodeURIComponent(value)}`;
+  const types = listing.data?.filters.find((filter) => filter.key === "type")?.options ?? [];
+  const typeName = type ? (types.find((option) => option.value === type)?.label ?? locationTypeLabel(type)) : "Todos os locais";
 
   const changeFilter = (key: string, value: FilterValue) => {
-    if (key === "type") {
-      const path = `/game/${gameId}/locations/list`;
-      navigate(typeof value === "string" && value ? `${path}/${encodeURIComponent(value)}` : path, { state: KEEP_FILTERS });
-    } else pages.setCriteria({ [key]: value });
+    if (key === "type") navigate(typeof value === "string" && value ? typePath(value) : listPath, { state: KEEP_FILTERS });
+    else pages.setCriteria({ [key]: value });
   };
 
   return (
@@ -87,6 +85,30 @@ export function LocationsPage() {
             onChange={changeFilter}
           />
         </>
+      }
+      actionsStart={
+        types.length > 0 && (
+          <Tabs
+            value={types.some((option) => option.value === type) ? type : type ? false : ""}
+            variant="scrollable"
+            scrollButtons="auto"
+            allowScrollButtonsMobile
+            aria-label="Tipo de local"
+            sx={{ minHeight: 40, minWidth: 0, "& .MuiTab-root": { minHeight: 40, textTransform: "none", fontWeight: 700 } }}
+          >
+            <Tab value="" label="Todos" component={RouterLink} to={listPath} state={KEEP_FILTERS} />
+            {types.map((option) => (
+              <Tab
+                key={option.value}
+                value={option.value}
+                label={option.count != null ? `${option.label} (${option.count})` : option.label}
+                component={RouterLink}
+                to={typePath(option.value)}
+                state={KEEP_FILTERS}
+              />
+            ))}
+          </Tabs>
+        )
       }
       pages={pages}
     >
