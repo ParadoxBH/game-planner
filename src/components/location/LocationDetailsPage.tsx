@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { Box, Breadcrumbs, Button, CircularProgress, Divider, Grid, Paper, Stack, Typography } from "@mui/material";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Box, Breadcrumbs, Button, Chip, CircularProgress, Divider, Grid, Paper, Stack, Typography } from "@mui/material";
 import { AddPhotoAlternate, Edit, Launch, Map as MapIcon, NavigateNext, PhotoLibrary, Place } from "@mui/icons-material";
 import { ApiError } from "../../api/ApiError";
-import { MAX_PAGE_SIZE, type LocationDocument, type LocationRelated, type MapDocument, type SpawnPointDocument } from "../../api/content";
+import { MAX_PAGE_SIZE, type CategoryDocument, type LocationDocument, type LocationRelated, type MapDocument, type SpawnPointDocument } from "../../api/content";
 import { and, rule } from "../../api/query";
 import { contentRoute, mediaUrl, ReferenceIndex, resolvedFrom } from "../../api/references";
-import { useContentDetails, useContentDocument, useContentList } from "../../api/useContent";
+import { useContentDetails, useContentDocument, useContentList, useLocationPoints, useMapMarkers } from "../../api/useContent";
 import { useGameEditor } from "../../hooks/useGameAdmin";
 import { usePlatform } from "../../hooks/usePlatform";
 import { useViewMode } from "../../hooks/useViewMode";
@@ -17,7 +17,7 @@ import { DetailField, ReferenceChips } from "../common/DetailField";
 import { DetainContainer } from "../common/DetainContainer";
 import { StyledContainer } from "../common/StyledContainer";
 import { ViewModeSelector } from "../common/ViewModeSelector";
-import { MiniMapPreview } from "../map/MiniMapPreview";
+import { MapView } from "../map/MapView";
 import { ruleZones } from "../map/zoneOccupants";
 import { LocationCard } from "./LocationCard";
 import { LocationContents, LocationTabs } from "./LocationContents";
@@ -25,7 +25,11 @@ import { LocationFormDialog } from "./LocationFormDialog";
 import { LocationGallery } from "./LocationGallery";
 import { LocationImagesDialog } from "./LocationImagesDialog";
 import { draftUploads, hasGalleryImages, locationImage, locationImages, locationTypeLabel } from "./locationLabels";
+import { categoryOccupants, pointCategories, pointsInCategory, pointsWithOccupant } from "./pointCategories";
 import { locationTabs, sortedSections, type LocationTab } from "./locationTabs";
+
+/** Acima disso, os tipos de uma categoria (dezenas de criaturas) tomariam a tela: ficam só no filtro do mapa. */
+const MAX_OCCUPANT_CHIPS = 16;
 
 /** Descrição com uma linha por dado: em "Tamanho: 52 × 18", o rótulo fica em destaque. */
 function DescriptionLines({ text }: { text: string }) {
@@ -88,22 +92,54 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
   );
   const rulesData = categories.length > 0 ? categoryRules.data : undefined;
 
+  // O detalhe traz a primeira página de pontos; local grande lê o resto à parte.
+  const firstPage = details.data?.related.spawnPoints;
+  const allPoints = useLocationPoints(gameId, locationId, { enabled: Boolean(firstPage && firstPage.total > firstPage.content.length) });
+
   const references = useMemo(
-    () => new ReferenceIndex([...(rulesData?.references ?? []), ...(details.data?.references ?? [])]),
-    [details.data, rulesData],
+    () => new ReferenceIndex([...(rulesData?.references ?? []), ...(allPoints.data?.references ?? []), ...(details.data?.references ?? [])]),
+    [details.data, rulesData, allPoints.data],
   );
   const points = useMemo(() => {
     if (!details.data) return [];
     const { document, related } = details.data;
-    const byId = new Map(related.spawnPoints.content.map((point) => [point.extId, point]));
+    const byId = new Map((allPoints.data?.points ?? related.spawnPoints.content).map((point) => [point.extId, point]));
     (rulesData?.content ?? []).forEach((point) => {
       const sameMap = !point.map || !document.map || point.map === document.map;
       if (!point.position && sameMap && ruleZones(point, [document]).includes(document.extId)) byId.set(point.extId, point);
     });
     return [...byId.values()];
-  }, [details.data, rulesData]);
-  const sections = useMemo(() => sortedSections(points), [points]);
-  const highlight = useMemo(() => (location ? [location] : []), [location]);
+  }, [details.data, rulesData, allPoints.data]);
+
+  // Categoria escolhida, na URL para dar para guardar o link ("os coletáveis de Nescent"). As categorias de cada
+  // ocupante vêm dos marcadores, que só existem para ponto com posição.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const category = searchParams.get("category");
+  const occupant = category ? searchParams.get("occupant") : null;
+  const markers = useMapMarkers(gameId, location?.map ?? undefined, and(rule("location", "equal", locationId)));
+  const categoryList = useContentList<CategoryDocument>(gameId, "categories", { size: MAX_PAGE_SIZE, sort: "name" });
+  const categoryOptions = useMemo(
+    () => pointCategories(points, markers.data?.content ?? [], categoryList.data?.content ?? []),
+    [points, markers.data, categoryList.data],
+  );
+  const occupantOptions = useMemo(() => categoryOccupants(points, markers.data?.content ?? [], category), [points, markers.data, category]);
+  const shownPoints = useMemo(() => {
+    const loaded = markers.data?.content ?? [];
+    return pointsWithOccupant(pointsInCategory(points, loaded, category), loaded, occupant);
+  }, [points, markers.data, category, occupant]);
+  const changeCategory = (value: string | null, chosenOccupant: string | null = null) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set("category", value);
+        else next.delete("category");
+        if (chosenOccupant) next.set("occupant", chosenOccupant);
+        else next.delete("occupant");
+        return next;
+      },
+      { replace: true },
+    );
+  const sections = useMemo(() => sortedSections(shownPoints), [shownPoints]);
 
   if (details.isPending) {
     return (
@@ -218,15 +254,10 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
               Abrir no mapa interativo
             </Button>
           )}
-          <MiniMapPreview
-            mapDoc={map.data}
-            points={points}
-            references={references}
-            locations={highlight}
-            highlight={highlight}
-            // Ocupa a altura do cartão: o que sobra depois do botão e das margens.
-            height={isMobile ? 360 : "max(260px, calc(100cqh - 84px))"}
-          />
+          {/* Ocupa a altura do cartão: o que sobra depois das categorias, do botão e das margens. */}
+          <Box sx={{ height: isMobile ? "70vh" : "max(320px, calc(100cqh - 190px))", borderRadius: 1, overflow: "hidden", isolation: "isolate" }}>
+            <MapView embedded={{ mapId: map.data.extId, locationId: document.extId, category, occupant }} />
+          </Box>
         </>
       ),
     });
@@ -344,16 +375,51 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
           locationName={name}
           viewMode={viewMode}
           header={
-            isMobile && (
-              <Box sx={{ mb: 1.5 }}>
-                <LocationTabs tabs={tabs} onChange={setTab} />
-              </Box>
-            )
+            <>
+              {isMobile && (
+                <Box sx={{ mb: 1.5 }}>
+                  <LocationTabs tabs={tabs} onChange={setTab} />
+                </Box>
+              )}
+              {(categoryOptions.length > 1 || category) && (tabs.active || tabs.extra?.value === "map") && (
+                <Stack direction="row" flexWrap="wrap" useFlexGap spacing={0.75} sx={{ mb: 1.5 }}>
+                  <Chip size="small" label="Tudo" color={category ? "default" : "primary"} onClick={() => changeCategory(null)} />
+                  {categoryOptions.map(({ extId, name: label, count }) => (
+                    <Chip
+                      key={extId}
+                      size="small"
+                      label={`${label} (${count})`}
+                      color={category === extId ? "primary" : "default"}
+                      onClick={() => changeCategory(extId)}
+                    />
+                  ))}
+                  {/* Os tipos da categoria escolhida, na linha de baixo: só os baús, só um orbe... */}
+                  {(occupant || (occupantOptions.length > 1 && occupantOptions.length <= MAX_OCCUPANT_CHIPS)) && (
+                    <>
+                      <Box sx={{ flexBasis: "100%", height: 0 }} />
+                      {occupantOptions.map(({ extId, name: label, count }) => (
+                        <Chip
+                          key={extId}
+                          size="small"
+                          variant="outlined"
+                          label={`${label} (${count})`}
+                          color={occupant === extId ? "primary" : "default"}
+                          onClick={() => changeCategory(category, occupant === extId ? null : extId)}
+                        />
+                      ))}
+                    </>
+                  )}
+                </Stack>
+              )}
+            </>
           }
           footer={
+            !allPoints.data &&
             spawnPoints.total > spawnPoints.content.length && (
               <Typography variant="caption" color="text.secondary">
-                Lidos {spawnPoints.content.length} de {spawnPoints.total} pontos deste local.
+                {allPoints.isError
+                  ? `Lidos ${spawnPoints.content.length} de ${spawnPoints.total} pontos deste local.`
+                  : `Lendo os ${spawnPoints.total} pontos deste local...`}
               </Typography>
             )
           }

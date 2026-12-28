@@ -7,7 +7,7 @@ import {
   useQueryClient,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { contentApi, gameApi, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type LayoutNode, type ListQuery, type LocationDocument, type MediaUsage, type ProfitQuery, type Rarity } from "./content";
+import { contentApi, gameApi, MAX_PAGE_SIZE, type AttributeDefinition, type ContentResource, type GameCreate, type GamePatch, type GatheringQuantity, type LayoutNode, type ListQuery, type LocationDocument, type MediaUsage, type ProfitQuery, type Rarity, type SpawnPointDocument } from "./content";
 import { useEventFilter } from "../context/EventFilterContext";
 import { and, inActiveEvents, listingSort, listingWhere, rule, type FilterValues, type QueryGroup } from "./query";
 
@@ -97,6 +97,22 @@ export function useMapLocations(gameId: string | undefined, mapId: string | unde
     },
     enabled: Boolean(gameId && mapId),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[4] === mapId ? previous : undefined),
+  });
+}
+
+/** Todos os pontos de um local, com as referências: o detalhe traz só a primeira página. */
+export function useLocationPoints(gameId: string | undefined, locationId: string | undefined, options: { enabled: boolean }) {
+  return useQuery({
+    queryKey: ["content", gameId, "spawn-points", "location", locationId],
+    queryFn: async ({ signal }) => {
+      const query = { where: and(rule("location", "equal", locationId!)), size: MAX_PAGE_SIZE, references: true };
+      const page = (number: number) => contentApi.list<SpawnPointDocument>(gameId!, "spawn-points", { ...query, page: number }, signal);
+      const first = await page(0);
+      const others = await Promise.all(Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, index) => page(index + 1)));
+      const pages = [first, ...others];
+      return { points: pages.flatMap(({ content }) => content), references: pages.flatMap(({ references }) => references ?? []) };
+    },
+    enabled: Boolean(gameId && locationId) && options.enabled,
   });
 }
 
