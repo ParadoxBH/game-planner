@@ -1089,18 +1089,20 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const selectedLocation = selectedLocationId ? locationList.find((location) => location.extId === selectedLocationId) : undefined;
   const selectedElement = useMemo(() => {
     if (!selectedLocation?.area) return null;
-    const style = { color: SELECTED_COLOR, fillColor: SELECTED_COLOR, weight: 3, className: "location-selected" };
+    // A classe vai direto na forma: em pathOptions ela só chegaria depois de o Leaflet já ter criado o desenho.
+    const className = "location-selected";
+    const style = { color: SELECTED_COLOR, fillColor: SELECTED_COLOR, weight: 3 };
     if (selectedLocation.area.trim().toUpperCase().startsWith("POINT")) {
       // O ponto de interesse é só o nome: quem pisca é ele.
       if (locationTypeOf(selectedLocation) === "poi") return null;
       const [x, y] = parseWKTPoint(selectedLocation.area);
       return (
-        <CircleMarker key={selectedLocation.extId} center={toLatLng(x, y)} radius={8} interactive={false} pathOptions={{ ...style, fillOpacity: 0.7 }} />
+        <CircleMarker key={selectedLocation.extId} center={toLatLng(x, y)} radius={8} interactive={false} className={className} pathOptions={{ ...style, fillOpacity: 0.7 }} />
       );
     }
     const positions = parseWKTAreas(selectedLocation.area).map((polygon) => polygon.map((ring) => ring.map(([x, y]) => toLatLng(x, y))));
     if (positions.length === 0) return null;
-    return <Polygon key={selectedLocation.extId} positions={positions} interactive={false} pathOptions={{ ...style, fillOpacity: 0.3 }} />;
+    return <Polygon key={selectedLocation.extId} positions={positions} interactive={false} className={className} pathOptions={{ ...style, fillOpacity: 0.3 }} />;
   }, [selectedLocation, toLatLng]);
 
   const categoryIcons = useMemo(
