@@ -19,14 +19,16 @@ interface LocationCardProps {
   parentName?: string;
   /** false: o código é citado, mas o local não foi cadastrado, então não há tela para abrir. */
   registered?: boolean;
+  /** Aonde o card leva, no lugar da tela do local. */
+  to?: string;
   /** O que a tela quer dizer do local, ex.: a chance do item nele. */
   children?: ReactNode;
 }
 
 /** Card de um local: imagem, nome, tipo, resumo e o botão que abre a tela dele. */
-export function LocationCard({ extId, location, name, parentName, registered = true, children }: LocationCardProps) {
+export function LocationCard({ extId, location, name, parentName, registered = true, to, children }: LocationCardProps) {
   const { gameId = "" } = useParams<{ gameId: string }>();
-  const route = registered ? contentRoute(gameId, "location", extId) : null;
+  const route = registered ? (to ?? contentRoute(gameId, "location", extId)) : null;
   const imageId = locationImage(location);
   const iconId = currentMedia(location?.media, "icon");
 

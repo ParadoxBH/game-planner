@@ -63,6 +63,7 @@ import {
   type MediaLink,
   type SpawnRule,
   type ShortcutDocument,
+  type SpawnPointDocument,
 } from "../../api/content";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
 import { useContentDocument, useContentList, useGame, useListing, useMapLayouts, useMapLocations, useMapMarkers, useSpawnRules } from "../../api/useContent";
@@ -105,6 +106,7 @@ import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./S
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
 import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
+import type { OccurrenceFocus } from "../location/occurrences";
 import { matchesConditions, type TimeOfDay } from "../../domain/spawn/conditions";
 import { ZoneContentsPanel } from "./ZoneContentsPanel";
 import { clusterOffsets, primaryCategory, ruleZones, zoneMarkers } from "./zoneOccupants";
@@ -164,7 +166,9 @@ const FitTo = ({ latlngs }: { latlngs: [number, number][] }) => {
     const timer = setTimeout(() => {
       done.current = true;
       map.invalidateSize();
-      map.fitBounds(latlngs, { padding: [24, 24] });
+      // Um ponto só não tem extensão: sem teto, o zoom iria até o fim.
+      const single = latlngs.every(([lat, lng]) => lat === latlngs[0][0] && lng === latlngs[0][1]);
+      map.fitBounds(latlngs, { padding: [24, 24], ...(single && { maxZoom: map.getZoom() + 2 }) });
     }, 150);
     return () => clearTimeout(timer);
   }, [map, latlngs]);
@@ -456,9 +460,15 @@ export interface EmbeddedMap {
   mapId: string;
   locationId: string;
   /** Categoria que começa ligada; nula, todas. Trocar refaz o filtro. */
-  category: string | null;
+  category?: string | null;
   /** Só este ocupante começa ligado (os baús, por exemplo). */
-  occupant: string | null;
+  occupant?: string | null;
+  /** Só os pontos deste item ou entidade, na tela dele. */
+  focus?: OccurrenceFocus;
+  /** Como ele está nos pontos: aparecendo ou no drop. */
+  focusField?: "occupant" | "drops";
+  /** Os pontos dele neste local: entre as regras sem posição, só estas valem. */
+  focusPoints?: SpawnPointDocument[];
 }
 
 /**
@@ -473,6 +483,10 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const embeddedLocationId = embedded?.locationId;
   const embeddedCategory = embedded?.category ?? null;
   const embeddedOccupant = embedded?.occupant ?? null;
+  const focusItemId = embedded?.focus?.param === "item" ? embedded.focus.value : null;
+  const focusField = embedded?.focusField ?? "occupant";
+  const focusPoints = embedded?.focusPoints;
+  const focusEntityId = embedded?.focus?.param === "entity" ? embedded.focus.value : null;
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const filterItemId = embedded ? null : searchParams.get("item");
@@ -542,10 +556,12 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     () =>
       and(
         filterItemId && rule("yields", "equal", `item:${filterItemId}`),
+        focusItemId && rule(focusField, "equal", `item:${focusItemId}`),
         filterEntityId && rule("occupant", "equal", `entity:${filterEntityId}`),
+        focusEntityId && rule(focusField, "equal", `entity:${focusEntityId}`),
         embeddedLocationId && rule("location", "equal", embeddedLocationId),
       ),
-    [filterItemId, filterEntityId, embeddedLocationId],
+    [filterItemId, filterEntityId, focusItemId, focusEntityId, focusField, embeddedLocationId],
   );
   // Layout do filtro montado pelo admin (o do mapa, senão o do jogo); sem layout, o filtro é automático.
   const mapLayouts = useMapLayouts(gameId);
@@ -585,10 +601,11 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
           !spawnRule.position &&
           (!embeddedLocationId || ruleZones(spawnRule, locationList).some((zone) => locationList.some((location) => location.extId === zone))) &&
           ((spawnRule.events ?? []).length === 0 || spawnRule.events.some((event) => activeEventIds.includes(event))) &&
+          (!focusPoints || focusPoints.some((point) => point.extId === spawnRule.extId)) &&
           (!filterItemId || (spawnRule.occupants ?? []).some((occupant) => occupant.kind === "item" && occupant.extId === filterItemId)) &&
           (!filterEntityId || (spawnRule.occupants ?? []).some((occupant) => occupant.kind === "entity" && occupant.extId === filterEntityId)),
       ),
-    [spawnRules.data, activeEventIds, filterItemId, filterEntityId, embeddedLocationId, locationList],
+    [spawnRules.data, activeEventIds, filterItemId, filterEntityId, embeddedLocationId, focusPoints, locationList],
   );
   const stats = useMemo(
     () => computeFilterStats([...markerList, ...(zoneRules as unknown as MapMarker[])], locationList, shortcutList.length),

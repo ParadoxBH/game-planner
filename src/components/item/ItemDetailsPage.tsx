@@ -304,6 +304,7 @@ export function ItemDetailsPage() {
           <SpawnPointsByMap
             startIcon={<MapIcon color="primary" />}
             label="Locais de drop"
+            relation="drops"
             count={related.dropPoints.total}
             points={related.dropPoints.content}
             filter={{ param: "item", value: item.extId }}
@@ -315,6 +316,7 @@ export function ItemDetailsPage() {
           <SpawnPointsByMap
             startIcon={<Place color="primary" />}
             label="Onde aparece"
+            relation="occupant"
             count={related.spawnPoints.total}
             points={related.spawnPoints.content}
             filter={{ param: "item", value: item.extId }}

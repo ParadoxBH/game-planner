@@ -6,7 +6,7 @@ import { ApiError } from "../../api/ApiError";
 import { MAX_PAGE_SIZE, type CategoryDocument, type LocationDocument, type LocationRelated, type MapDocument, type SpawnPointDocument } from "../../api/content";
 import { and, rule } from "../../api/query";
 import { contentRoute, mediaUrl, ReferenceIndex, resolvedFrom } from "../../api/references";
-import { useContentDetails, useContentDocument, useContentList, useLocationPoints, useMapMarkers } from "../../api/useContent";
+import { useContentDetails, useContentDocument, useContentList, useAllPoints, useMapMarkers } from "../../api/useContent";
 import { useGameEditor } from "../../hooks/useGameAdmin";
 import { usePlatform } from "../../hooks/usePlatform";
 import { useViewMode } from "../../hooks/useViewMode";
@@ -94,7 +94,7 @@ function LocationDetails({ gameId, locationId }: { gameId: string; locationId: s
 
   // O detalhe traz a primeira página de pontos; local grande lê o resto à parte.
   const firstPage = details.data?.related.spawnPoints;
-  const allPoints = useLocationPoints(gameId, locationId, { enabled: Boolean(firstPage && firstPage.total > firstPage.content.length) });
+  const allPoints = useAllPoints(gameId, "location", locationId, { enabled: Boolean(firstPage && firstPage.total > firstPage.content.length) });
 
   const references = useMemo(
     () => new ReferenceIndex([...(rulesData?.references ?? []), ...(allPoints.data?.references ?? []), ...(details.data?.references ?? [])]),

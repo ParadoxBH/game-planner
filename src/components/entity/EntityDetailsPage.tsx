@@ -356,6 +356,7 @@ export function EntityDetailsPage() {
           <SpawnPointsByMap
             startIcon={<Place color="primary" />}
             label="Onde aparece"
+            relation="occupant"
             count={related.spawnPoints.total}
             points={related.spawnPoints.content}
             filter={{ param: "entity", value: entity.extId }}

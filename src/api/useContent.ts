@@ -100,19 +100,27 @@ export function useMapLocations(gameId: string | undefined, mapId: string | unde
   });
 }
 
-/** Todos os pontos de um local, com as referências: o detalhe traz só a primeira página. */
-export function useLocationPoints(gameId: string | undefined, locationId: string | undefined, options: { enabled: boolean }) {
+/**
+ * Todos os pontos com o campo igual ao valor (os de um local, os de uma entidade), com as referências: o detalhe traz só
+ * a primeira página.
+ */
+export function useAllPoints(
+  gameId: string | undefined,
+  field: "location" | "occupant" | "drops",
+  value: string | undefined,
+  options: { enabled: boolean },
+) {
   return useQuery({
-    queryKey: ["content", gameId, "spawn-points", "location", locationId],
+    queryKey: ["content", gameId, "spawn-points", "all", field, value],
     queryFn: async ({ signal }) => {
-      const query = { where: and(rule("location", "equal", locationId!)), size: MAX_PAGE_SIZE, references: true };
+      const query = { where: and(rule(field, "equal", value!)), size: MAX_PAGE_SIZE, sort: "name", references: true };
       const page = (number: number) => contentApi.list<SpawnPointDocument>(gameId!, "spawn-points", { ...query, page: number }, signal);
       const first = await page(0);
       const others = await Promise.all(Array.from({ length: Math.max(first.totalPages - 1, 0) }, (_, index) => page(index + 1)));
       const pages = [first, ...others];
       return { points: pages.flatMap(({ content }) => content), references: pages.flatMap(({ references }) => references ?? []) };
     },
-    enabled: Boolean(gameId && locationId) && options.enabled,
+    enabled: Boolean(gameId && value) && options.enabled,
   });
 }
 

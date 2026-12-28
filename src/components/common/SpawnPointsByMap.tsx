@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, type ReactNode } from "react";
-import { Breadcrumbs, Button, Divider, Grid, IconButton, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, Breadcrumbs, Button, Divider, Grid, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import {
   Map as MapIcon,
   Launch as LaunchIcon,
@@ -7,14 +7,15 @@ import {
   ArrowBack as ArrowBackIcon,
   NavigateNext as NavigateNextIcon,
 } from "@mui/icons-material";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 import { MAX_PAGE_SIZE, type LocationDocument, type MapDocument, type SpawnPointDocument } from "../../api/content";
 import { contentRoute, ReferenceIndex } from "../../api/references";
 import { and, rule } from "../../api/query";
-import { useContentList, useListing } from "../../api/useContent";
+import { useAllPoints, useContentList, useListing } from "../../api/useContent";
 import { focusEntry, groupOccurrences, isFocusTarget, type Occurrence, type OccurrenceFocus } from "../location/occurrences";
 import { LocationCard } from "../location/LocationCard";
 import { LocationRow } from "../location/LocationRow";
+import { MapView } from "../map/MapView";
 import { MiniMapPreview } from "../map/MiniMapPreview";
 import { ruleZones } from "../map/zoneOccupants";
 import { usePlatform } from "../../hooks/usePlatform";
@@ -37,6 +38,11 @@ interface SpawnPointsByMapProps {
   size?: any;
   /** Para coluna estreita: uma linha por local, sem os detalhes de cada ocorrência (estão na tela do local). */
   compact?: boolean;
+  /**
+   * Como o alvo do `filter` está nos pontos. Com ela, a seção lê todos os pontos (`points` é só a primeira página) e o
+   * card abre a localização aqui mesmo; sem ela, abre a tela do local.
+   */
+  relation?: "occupant" | "drops";
 }
 
 interface MapGroup {
@@ -73,10 +79,12 @@ interface OccurrenceDetailsProps {
   zonesShown: boolean;
   /** Com muita coisa no ponto, só conta: a lista está na tela do local. */
   compact?: boolean;
+  /** Diz quantos pontos são também quando é um só, para o cartão não ficar vazio. */
+  showCount?: boolean;
 }
 
 /** Uma ocorrência do alvo: quantidade, chance, reaparecimento, condições e o que mais há no ponto. */
-function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact = false }: OccurrenceDetailsProps) {
+function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact = false, showCount = false }: OccurrenceDetailsProps) {
   const { point, count } = occurrence;
   const shown = focusEntry(point, filter);
   const others = point.occupants.filter((entry) => !isFocusTarget(entry.target, filter));
@@ -93,7 +101,11 @@ function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact
         </Typography>
       )}
       <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap alignItems="center">
-        {count > 1 && <DataChip label={`${count}x`} color="primary" />}
+        {showCount ? (
+          <DataChip label={count === 1 ? "1 ponto" : `${count} pontos`} color="primary" />
+        ) : (
+          count > 1 && <DataChip label={`${count}x`} color="primary" />
+        )}
         {shown && shown.amount !== null && <DataChip label={`Quantidade: ${formatRange(shown.amount, shown.maxAmount)}`} />}
         {shown && shown.chance !== null && <DataChip label={`Chance: ${formatChance(shown.chance)}`} />}
         {respawn && <DataChip label={`Reaparece: ${respawn}`} />}
@@ -131,21 +143,32 @@ function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact
 
 /**
  * Pontos de spawn / drop agrupados por mapa e, dentro dele, um card por local, que abre a tela do local. Ocorrências
- * idênticas viram uma só (ex.: "6x"); embaixo, o mini-mapa com os pontos.
+ * idênticas viram uma só (ex.: "6x"); embaixo, o mini-mapa com os pontos. Com `relation`, o
+ * card abre a localização aqui mesmo: o mapa interativo enquadrado nela, só com os pontos do alvo.
  */
 export function SpawnPointsByMap({
-  points,
+  points: firstPoints,
   filter,
-  references,
+  references: givenReferences,
   label,
   startIcon,
   count,
   size,
   compact = false,
+  relation,
 }: SpawnPointsByMapProps) {
   const { gameId = "" } = useParams<{ gameId: string }>();
   const { isMobile } = usePlatform();
   const titleSize = isMobile || compact ? undefined : 24;
+
+  const allPoints = useAllPoints(gameId, relation ?? "occupant", filter && `${filter.param}:${filter.value}`, {
+    enabled: Boolean(relation && filter) && (count ?? 0) > firstPoints.length,
+  });
+  const points = allPoints.data?.points ?? firstPoints;
+  const references = useMemo(
+    () => (allPoints.data ? new ReferenceIndex(allPoints.data.references) : givenReferences),
+    [allPoints.data, givenReferences],
+  );
 
   // Busca lista de mapas para renderizar o mini-mapa
   const mapsQuery = useContentList<MapDocument>(gameId, "maps", { size: MAX_PAGE_SIZE });
@@ -182,7 +205,23 @@ export function SpawnPointsByMap({
     }
   }, [isSingle, groups]);
 
-  const activeGroup = selectedId !== null ? groups.find((g) => g.id === selectedId) : null;
+  // A localização aberta fica na URL: dá para guardar o link, e o Voltar do navegador retorna à lista.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const inPlace = Boolean(filter && relation) && !compact;
+  // A tela do item tem as duas seções: cada uma com o seu parâmetro.
+  const locationParam = relation === "drops" ? "dropAt" : "at";
+  const requestedLocation = inPlace ? searchParams.get(locationParam) : null;
+  const locationSearch = (locationId: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (locationId) next.set(locationParam, locationId);
+    else next.delete(locationParam);
+    return next;
+  };
+  const locationTo = (locationId: string) => (inPlace ? `?${locationSearch(locationId)}` : undefined);
+
+  // Link direto para uma localização, com vários mapas: abre o mapa que a tem.
+  const activeId = selectedId ?? (requestedLocation ? groups.find((g) => g.points.some((point) => point.location === requestedLocation))?.id : null);
+  const activeGroup = activeId != null ? groups.find((g) => g.id === activeId) : null;
   const activeMapDoc = activeGroup?.mapId ? mapsMap.get(activeGroup.mapId) : undefined;
   // Locais do mapa aberto: dão nome e desenho às zonas das ocorrências sem posição.
   const needsZones = Boolean(activeGroup?.points.some((point) => !point.position));
@@ -235,28 +274,46 @@ export function SpawnPointsByMap({
   );
   const citedReferences = useMemo(() => new ReferenceIndex(citedQuery.data?.references), [citedQuery.data]);
 
+  // Inclui as regras que valem em vários locais, este entre eles.
+  const openPoints = useMemo(
+    () =>
+      requestedLocation ? locationGroups.filter((group) => group.locationIds.includes(requestedLocation)).flatMap((group) => group.points) : [],
+    [locationGroups, requestedLocation],
+  );
+
   if (!points || points.length === 0) return null;
+
+  const openLocation = requestedLocation && openPoints.length > 0 ? requestedLocation : null;
+  const locationName = (id: string) => locationById.get(id)?.name ?? references.name({ kind: "location", extId: id });
+  const hasPlace = openPoints.some((point) => point.position) || Boolean(openLocation && locationById.get(openLocation)?.area);
 
   const mapRoute = (mapId: string) => {
     const search = filter ? `?${filter.param}=${encodeURIComponent(filter.value)}` : "";
     return `/game/${gameId}/map/${encodeURIComponent(mapId)}${search}`;
   };
 
-  const handleBack = () => {
-    setSelectedId(null);
+  const closeLocation = () => setSearchParams(locationSearch(null));
+  const openRoot = () => {
+    if (!isSingle) setSelectedId(null);
+    if (openLocation) closeLocation();
   };
+  const handleBack = () => {
+    if (!openLocation) return setSelectedId(null);
+    // Fica no mapa desta localização, mesmo que ele tenha vindo só do link.
+    setSelectedId(activeGroup?.id ?? null);
+    closeLocation();
+  };
+  const canGoRoot = Boolean(activeGroup && (!isSingle || openLocation));
 
   const breadcrumbTitle = (
     <Breadcrumbs separator={<NavigateNextIcon fontSize="small" />}>
       <Typography
         variant="subtitle2"
         fontSize={titleSize}
-        color={activeGroup && !isSingle ? "primary" : "text.primary"}
+        color={canGoRoot ? "primary" : "text.primary"}
         fontWeight={700}
-        sx={{ cursor: activeGroup && !isSingle ? "pointer" : "default" }}
-        onClick={() => {
-          if (activeGroup && !isSingle) setSelectedId(null);
-        }}
+        sx={{ cursor: canGoRoot ? "pointer" : "default" }}
+        onClick={canGoRoot ? openRoot : undefined}
       >
         {rootLabel}
       </Typography>
@@ -264,10 +321,17 @@ export function SpawnPointsByMap({
         <Typography
           variant="subtitle2"
           fontSize={titleSize}
-          color="text.primary"
+          color={openLocation ? "primary" : "text.primary"}
           fontWeight={700}
+          sx={{ cursor: openLocation ? "pointer" : "default" }}
+          onClick={openLocation ? handleBack : undefined}
         >
           {activeGroup.name}
+        </Typography>
+      )}
+      {openLocation && (
+        <Typography variant="subtitle2" fontSize={titleSize} color="text.primary" fontWeight={700}>
+          {locationName(openLocation)}
         </Typography>
       )}
     </Breadcrumbs>
@@ -275,18 +339,30 @@ export function SpawnPointsByMap({
 
   const actionButtons = (
     <Stack direction="row" spacing={1} alignItems="center">
-      {activeGroup && !isSingle && (
+      {activeGroup && (!isSingle || openLocation) && (
         <Button
           size="small"
           variant="outlined"
           startIcon={<ArrowBackIcon fontSize="small" />}
           onClick={handleBack}
-          sx={{ textTransform: "none" }}
+          sx={{ textTransform: "none", whiteSpace: "nowrap", flexShrink: 0 }}
         >
           Voltar
         </Button>
       )}
-      {activeGroup?.mapId && compact && (
+      {openLocation && (
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<PlaceIcon fontSize="small" />}
+          component={RouterLink}
+          to={contentRoute(gameId, "location", openLocation)!}
+          sx={{ textTransform: "none", whiteSpace: "nowrap", flexShrink: 0 }}
+        >
+          Ver local
+        </Button>
+      )}
+      {activeGroup?.mapId && (compact || openLocation) && (
         <Tooltip title={`Abrir no mapa interativo: ${activeGroup.name}`}>
           <IconButton
             size="small"
@@ -299,7 +375,7 @@ export function SpawnPointsByMap({
           </IconButton>
         </Tooltip>
       )}
-      {activeGroup?.mapId && !compact && (
+      {activeGroup?.mapId && !compact && !openLocation && (
         <Button
           size="small"
           variant="outlined"
@@ -318,7 +394,7 @@ export function SpawnPointsByMap({
     <DetainItem
       startIcon={icon}
       label={breadcrumbTitle}
-      count={count ?? points.length}
+      count={openLocation ? openPoints.length : (count ?? points.length)}
       actions={actionButtons}
       size={size}
     >
@@ -414,8 +490,40 @@ export function SpawnPointsByMap({
           </Stack>
         )}
 
+        {/* Nível 2: a localização aberta, com o mapa interativo enquadrado nela */}
+        {activeGroup && openLocation && (
+          <Stack spacing={2}>
+            <Divider />
+            {activeMapDoc && hasPlace ? (
+              <Box sx={{ height: isMobile ? "60vh" : "clamp(360px, 55vh, 640px)", borderRadius: 1, overflow: "hidden", isolation: "isolate" }}>
+                <MapView
+                  key={`${activeMapDoc.extId}:${openLocation}:${filter?.param}:${filter?.value}`}
+                  embedded={{ mapId: activeMapDoc.extId, locationId: openLocation, focus: filter, focusField: relation, focusPoints: openPoints }}
+                />
+              </Box>
+            ) : (
+              !mapsQuery.isPending &&
+              !citedQuery.isLoading &&
+              !locationsQuery.isLoading && (
+                <Typography variant="body2" color="text.secondary">
+                  Esta localização não tem posição no mapa.
+                </Typography>
+              )
+            )}
+            <Grid container spacing={1.5}>
+              {groupOccurrences(openPoints, filter).map((occurrence) => (
+                <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={occurrence.point.extId}>
+                  <DataCard sx={{ p: 1.5, height: "100%", flexDirection: "column", alignItems: "stretch", textAlign: "left" }}>
+                    <OccurrenceDetails occurrence={occurrence} filter={filter} references={references} zonesShown showCount />
+                  </DataCard>
+                </Grid>
+              ))}
+            </Grid>
+          </Stack>
+        )}
+
         {/* Nível 1: um card por local e o mini-mapa */}
-        {activeGroup && !compact && (
+        {activeGroup && !compact && !openLocation && (
           <Stack spacing={2}>
             <Divider />
 
@@ -438,6 +546,7 @@ export function SpawnPointsByMap({
                         name={resolved?.name ?? undefined}
                         parentName={location?.parent ? citedReferences.name({ kind: "location", extId: location.parent }) : undefined}
                         registered={registered}
+                        to={locationTo(locationId)}
                       >
                         {described.map((occurrence) => (
                           <OccurrenceDetails
@@ -480,10 +589,10 @@ export function SpawnPointsByMap({
                         variant="outlined"
                         startIcon={<PlaceIcon fontSize="small" />}
                         component={RouterLink}
-                        to={contentRoute(gameId, "location", id)!}
+                        to={locationTo(id) ?? contentRoute(gameId, "location", id)!}
                         sx={{ textTransform: "none" }}
                       >
-                        {locationById.get(id)?.name ?? references.name({ kind: "location", extId: id })}
+                        {locationName(id)}
                       </Button>
                     ))}
                   </Stack>
