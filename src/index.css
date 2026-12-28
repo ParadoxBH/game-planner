@@ -93,6 +93,26 @@ button:focus-visible {
   opacity: 0.6;
 }
 
+/* Lugar com nome (ponto de interesse): menor que a região, e clicável. */
+.place-label {
+  font-size: 12px !important;
+  text-transform: none;
+  letter-spacing: 0.3px;
+  opacity: 0.95 !important;
+  width: max-content;
+  padding: 2px 4px !important;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.place-label-hidden {
+  visibility: hidden;
+}
+
+.place-label:hover {
+  color: #ff4500 !important;
+}
+
 .location-label::before {
   display: none !important;
 }

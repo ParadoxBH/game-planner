@@ -171,6 +171,40 @@ const FitTo = ({ latlngs }: { latlngs: [number, number][] }) => {
   return null;
 };
 
+/**
+ * Nomes de lugar que se sobrepõem não dão para ler: em cada zoom ficam só os que cabem, e os demais aparecem ao
+ * aproximar. `labels` muda quando os locais desenhados mudam.
+ */
+const PlaceLabelFit = ({ labels }: { labels: unknown }) => {
+  const map = useMap();
+  useEffect(() => {
+    let timer = 0;
+    const fit = () => {
+      window.clearTimeout(timer);
+      // Só depois da animação de zoom: no meio dela as posições na tela ainda são as antigas.
+      timer = window.setTimeout(() => {
+        const kept: DOMRect[] = [];
+        // Os curtos primeiro: assim cabem mais nomes.
+        [...map.getContainer().querySelectorAll<HTMLElement>(".place-label")]
+          .map((element) => ({ element, box: element.getBoundingClientRect() }))
+          .sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height)
+          .forEach(({ element, box }) => {
+            const overlaps = kept.some((other) => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top);
+            element.classList.toggle("place-label-hidden", overlaps);
+            if (!overlaps) kept.push(box);
+          });
+      }, 300);
+    };
+    fit();
+    map.on("zoomend moveend", fit);
+    return () => {
+      window.clearTimeout(timer);
+      map.off("zoomend moveend", fit);
+    };
+  }, [map, labels]);
+  return null;
+};
+
 /** Segue o cursor e o zoom do mapa, para a barra de coordenadas. */
 const CursorTracker = ({ onMouseMove, onZoom }: { onMouseMove: (coords: [number, number]) => void; onZoom: (zoom: number) => void }) => {
   const map = useMapEvents({
@@ -956,6 +990,24 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
 
         if (location.area.trim().toUpperCase().startsWith("POINT")) {
           const [x, y] = parseWKTPoint(location.area);
+          // Ponto de interesse é um lugar com nome: no mapa, o nome é o marcador, e clicar nele abre o painel.
+          if (type === "poi") {
+            return (
+              <CircleMarker
+                key={location.extId}
+                center={toLatLng(x, y)}
+                radius={6}
+                pathOptions={{ stroke: false, fillOpacity: 0 }}
+                interactive={interactive}
+                eventHandlers={interactive ? { click: () => openZone(location.extId) } : undefined}
+                ref={interactive ? pickable(`location:${location.extId}`, { ...entry, size: 0, radius: 16 }) : undefined}
+              >
+                <Tooltip permanent interactive={interactive} direction="center" className="location-label place-label" pane="locationLabels">
+                  {name}
+                </Tooltip>
+              </CircleMarker>
+            );
+          }
           return (
             <CircleMarker
               key={location.extId}
@@ -1489,6 +1541,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               )}
 
               {locationElements}
+              <PlaceLabelFit labels={locationElements} />
               {markerElements}
               {zoneElements}
               {shortcutElements}
