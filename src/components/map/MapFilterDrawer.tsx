@@ -7,6 +7,7 @@ import {
   FormControlLabel,
   Divider,
   Button,
+  Chip,
   List,
   Slide,
   Paper,
@@ -234,6 +235,11 @@ export const MapFilterDrawer = ({
       setVisibleTypes(visibleTypes.filter((t) => t !== type));
   };
 
+  // Ocupante ligado com os pontos desligados não apareceria: depois de "Nenhum", ligar um deles liga os pontos.
+  const showPoints = () => {
+    if (!visibleTypes.includes(SPAWN_TYPE)) setVisibleTypes([...visibleTypes, SPAWN_TYPE]);
+  };
+
   const toggleCategory = (category: string) => {
     const categoryData = stats.categories.find(([cat]) => cat === category);
     if (!categoryData) return;
@@ -245,6 +251,7 @@ export const MapFilterDrawer = ({
         visibleEntities.filter((id) => !childEntityIds.includes(id)),
       );
     } else {
+      showPoints();
       setVisibleCategories([...visibleCategories, category]);
       setVisibleEntities(
         Array.from(new Set([...visibleEntities, ...childEntityIds])),
@@ -257,6 +264,7 @@ export const MapFilterDrawer = ({
       ? visibleEntities.filter((id) => id !== entityId)
       : [...visibleEntities, entityId];
     setVisibleEntities(next);
+    if (next.length > visibleEntities.length) showPoints();
 
     // A categoria acompanha os filhos: marcada se algum está visível.
     const categoryData = stats.categories.find(
@@ -584,6 +592,19 @@ export function EntityTiles({ entities, visibleEntities, onToggle }: EntityTiles
       {Object.entries(entities).map(
         ([entityId, entity]) => {
           const isVisible = visibleEntities.includes(entityId);
+          // Sem ícone, todos seriam o mesmo círculo: o nome é o que diz o que é.
+          if (!entity.iconMediaId) {
+            return (
+              <Chip
+                key={entityId}
+                size="small"
+                label={`${entity.name} (${entity.count})`}
+                color={isVisible ? "primary" : "default"}
+                variant={isVisible ? "filled" : "outlined"}
+                onClick={() => onToggle(entityId)}
+              />
+            );
+          }
           return (
             <Tooltip
               key={entityId}
@@ -614,28 +635,17 @@ export function EntityTiles({ entities, visibleEntities, onToggle }: EntityTiles
                   },
                 }}
               >
-                {entity.iconMediaId ? (
-                  <img
-                    src={mediaUrl(entity.iconMediaId)}
-                    style={{
-                      width: "75%",
-                      height: "75%",
-                      objectFit: "contain",
-                      filter: isVisible
-                        ? "none"
-                        : "grayscale(100%) opacity(0.6)",
-                    }}
-                  />
-                ) : (
-                  <Box
-                    sx={{
-                      width: "60%",
-                      height: "60%",
-                      borderRadius: "50%",
-                      bgcolor: "divider",
-                    }}
-                  />
-                )}
+                <img
+                  src={mediaUrl(entity.iconMediaId)}
+                  style={{
+                    width: "75%",
+                    height: "75%",
+                    objectFit: "contain",
+                    filter: isVisible
+                      ? "none"
+                      : "grayscale(100%) opacity(0.6)",
+                  }}
+                />
                 <Box
                   sx={{
                     position: "absolute",
