@@ -33,6 +33,9 @@ namespace GamePlanner.Farever.Source
 
         public void Dispose() => _stream.Dispose();
 
+        /// <summary>Caminhos na ordem do .pak.</summary>
+        public IEnumerable<string> Entries => _entries.Keys;
+
         /// <summary>Nulo quando o arquivo não está no .pak.</summary>
         public byte[] Read(string entry)
         {

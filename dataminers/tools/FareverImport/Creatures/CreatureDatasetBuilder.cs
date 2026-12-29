@@ -12,8 +12,8 @@ using GamePlanner.Farever.Source;
 namespace GamePlanner.Farever.Creatures
 {
     /// <summary>
-    /// Loot e status das criaturas, somados às entidades que o site já tem (casadas pelo nome), mais os chefes de
-    /// masmorra, que não estão no mapa.
+    /// Loot e status das criaturas, somados às entidades que o site já tem (casadas pelo nome), mais os chefes e as
+    /// criaturas de masmorra e do Códice, que não estão no mapa.
     /// </summary>
     public sealed class CreatureDatasetBuilder
     {
@@ -45,6 +45,20 @@ namespace GamePlanner.Farever.Creatures
         private readonly Portraits _portraits;
         private readonly GameText _text;
 
+        /// <summary>Tipo da criatura no jogo -> família no site. Tipo fora daqui fica sem família.</summary>
+        private static readonly Dictionary<string, string> Families = new Dictionary<string, string>
+        {
+            ["Bagon"] = "family-bagon", ["Bat"] = "family-blackbird", ["Bee"] = "family-bee", ["Boar"] = "family-boar", ["Coyote"] = "family-wolf",
+            ["Crab"] = "family-crab", ["Crimson"] = "family-crimson", ["Critter"] = "critter", ["Demon"] = "family-demon", ["Feline"] = "family-feline",
+            ["Kobold"] = "family-kobold", ["Manfish"] = "family-manfish", ["Ogre"] = "family-crimson", ["Skunk"] = "family-skunk", ["Slime"] = "family-slime",
+            ["Spirit"] = "family-spirit", ["Sprouts"] = "family-sprout", ["Swarowl"] = "family-blackbird", ["Ursid"] = "family-bear", ["Wolf"] = "family-wolf",
+            ["Worm"] = "family-worm",
+        };
+
+        private readonly Dictionary<string, Bestiary.Unit> _units;
+        private IReadOnlySet<string> _placed = new HashSet<string>();
+        private readonly Dictionary<string, string> _entityByName = new Dictionary<string, string>();
+
         /// <summary>Itens citados nos drops.</summary>
         public readonly HashSet<string> UsedItems = new HashSet<string>();
 
@@ -55,15 +69,24 @@ namespace GamePlanner.Farever.Creatures
             _portraits = portraits;
             _text = new GameText(data);
             _bestiary = new Bestiary(data);
+            _units = _bestiary.Named().ToDictionary(unit => unit.Id);
             _loot = new LootTables(data);
             _items = data.Lines("item");
         }
 
-        public void Build()
+        /// <summary>Nulo para criatura sem nome.</summary>
+        public Bestiary.Unit Unit(string id) => _units.GetValueOrDefault(id);
+
+        /// <summary>Entidade do site que representa a criatura; vale depois do Build.</summary>
+        public string EntityOf(string unit) => Unit(unit) is { } known ? _entityByName.GetValueOrDefault(Key(known.Name)) : null;
+
+        /// <summary>placed: criaturas postas em masmorra ou no Códice; todas precisam de entidade.</summary>
+        public void Build(IReadOnlySet<string> placed)
         {
+            _placed = placed;
             foreach (AttributeDefinitionDoc definition in Definitions)
                 if (!_site.Attributes.Contains(definition.Key)) _dataset.Define(definition);
-            ILookup<string, Bestiary.Unit> units = _bestiary.Named().ToLookup(unit => Key(unit.Name));
+            ILookup<string, Bestiary.Unit> units = _units.Values.ToLookup(unit => Key(unit.Name));
             var known = new HashSet<string>();
 
             foreach (EntityDoc entity in _site.Entities.Where(entity => entity.Categories.Contains(MarkerCatalog.Creatures)))
@@ -83,7 +106,11 @@ namespace GamePlanner.Farever.Creatures
             {
                 if (known.Contains(group.Key)) continue;
                 List<Bestiary.Unit> bosses = DungeonBosses(group);
-                if (bosses.Count == 0) continue;
+                if (bosses.Count == 0)
+                {
+                    if (group.Any(unit => placed.Contains(unit.Id))) AddMissing(group.ToList());
+                    continue;
+                }
                 if (!_site.Categories.Contains(Bosses) && !_dataset.Contains("categories", Bosses)) _dataset.Add(new CategoryDoc(Bosses, "Chefes", CategoryDoc.ForEntity));
                 Add(new EntityDoc
                 {
@@ -94,15 +121,37 @@ namespace GamePlanner.Farever.Creatures
             }
         }
 
-        private static string Key(string name) => name.Trim().Replace('’', '\'').ToLowerInvariant();
+        /// <summary>Há nome com espaço dobrado no jogo.</summary>
+        internal static string Key(string name) => Regex.Replace(name.Trim(), @"\s+", " ").Replace('’', '\'').ToLowerInvariant();
+
+        private void AddMissing(List<Bestiary.Unit> named)
+        {
+            List<Bestiary.Unit> units = OnMap(named, elite: false);
+            var entity = new EntityDoc
+            {
+                ExtId = "creature." + FareverDatasetBuilder.Slug(units[0].Name),
+                Name = Regex.Replace(units[0].Name, @"\s+", " "),
+                Categories = { MarkerCatalog.Creatures },
+            };
+            string group = units.All(unit => unit.Flags.Contains("Elite")) ? Elite : Family(units[0]);
+            if (group != null) entity.Categories.Add(group);
+            Add(entity, units);
+        }
+
+        /// <summary>Os tipos de golem juntam golens e elementais; o código diz qual é.</summary>
+        private static string Family(Bestiary.Unit unit) =>
+            unit.Id.StartsWith("Elemental", StringComparison.Ordinal) ? "family-elemental"
+            : unit.Id.StartsWith("Golem", StringComparison.Ordinal) ? "family-golem"
+            : Families.GetValueOrDefault(unit.Line.Text("type") ?? "");
 
         private static List<Bestiary.Unit> DungeonBosses(IEnumerable<Bestiary.Unit> units) =>
             units.Where(unit => unit.Flags.Contains("Boss") && unit.Name.Any(char.IsLetter) && !unit.Flags.Contains("NoLoot")
                                 && unit.LootTables().Any()).ToList();
 
-        /// <summary>Com mais de uma criatura do mesmo nome, ficam as que andam pelo mapa.</summary>
-        private static List<Bestiary.Unit> OnMap(List<Bestiary.Unit> units, bool elite)
+        /// <summary>Com mais de uma criatura do mesmo nome, ficam as que estão postas em algum lugar e, delas, as do mapa.</summary>
+        private List<Bestiary.Unit> OnMap(List<Bestiary.Unit> units, bool elite)
         {
+            units = Prefer(units, unit => _placed.Contains(unit.Id));
             units = Prefer(units, unit => !Variant.IsMatch(unit.Id));
             return elite ? Prefer(units, unit => unit.Flags.Contains("Elite")) : Prefer(units, unit => !unit.Flags.Contains("Elite"));
         }
@@ -122,6 +171,7 @@ namespace GamePlanner.Farever.Creatures
             if (string.IsNullOrWhiteSpace(entity.Description)) entity.Description = Description(units);
             if (!_site.HasIcon(entity)) entity.IconImage = units.Select(unit => _portraits.Of(unit.Line)).FirstOrDefault(icon => icon != null);
             _dataset.Add(entity);
+            _entityByName[Key(units[0].Name)] = entity.ExtId;
         }
 
         private static void SetStats(EntityDoc entity, Bestiary.Unit weakest, Bestiary.Unit strongest)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
@@ -15,11 +16,16 @@ namespace GamePlanner.Farever.Source
     public sealed class SiteContent
     {
         private const int PageSize = 200;
+        private const string AtDungeonEntrances =
+            "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[{\"type\":\"rule\",\"field\":\"occupant\",\"operator\":\"equal\",\"value\":\"entity:dungeon-entrance\"}],\"groups\":[]}";
         private const string Everything = "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[],\"groups\":[]}";
 
         public readonly List<EntityDoc> Entities;
         public readonly Dictionary<string, ItemDoc> Items;
         public readonly HashSet<string> Recipes;
+        public readonly List<SpawnPointDoc> DungeonEntrances;
+        public readonly Dictionary<string, CollectionDoc> Collections;
+        public readonly Dictionary<string, CollectionGroupDoc> CollectionGroups;
         public readonly HashSet<string> Categories;
         public readonly HashSet<string> Rarities;
         public readonly HashSet<string> Attributes;
@@ -32,6 +38,9 @@ namespace GamePlanner.Farever.Source
             Entities = Query(http, root + "/entities").Select(Entity).ToList();
             Items = Query(http, root + "/items").Select(Item).ToDictionary(item => item.ExtId);
             Recipes = Query(http, root + "/recipes").Select(doc => doc.GetString("extId")).ToHashSet();
+            DungeonEntrances = Query(http, root + "/spawn-points", AtDungeonEntrances).Select(SpawnPoint).ToList();
+            Collections = Query(http, root + "/collections").Select(doc => Common(new CollectionDoc(), doc)).ToDictionary(doc => doc.ExtId);
+            CollectionGroups = Query(http, root + "/collection-groups").Select(CollectionGroup).ToDictionary(doc => doc.ExtId);
             Categories = Query(http, root + "/categories").Select(doc => doc.GetString("extId")).ToHashSet();
             Rarities = Objects(JsonReader.Parse(Send(http, HttpMethod.Get, root + "/rarities", null)) as List<object>)
                 .Select(doc => doc.GetString("code")).ToHashSet();
@@ -45,13 +54,13 @@ namespace GamePlanner.Farever.Source
             return new SiteContent(http, api + "/api/v1/games/" + Uri.EscapeDataString(gameId));
         }
 
-        private static List<Dictionary<string, object>> Query(HttpClient http, string resource)
+        private static List<Dictionary<string, object>> Query(HttpClient http, string resource, string filter = Everything)
         {
             var all = new List<Dictionary<string, object>>();
             for (int page = 0; ; page++)
             {
                 Dictionary<string, object> result = JsonReader.ParseObject(
-                    Send(http, HttpMethod.Post, resource + "/query?size=" + PageSize + "&page=" + page, Everything));
+                    Send(http, HttpMethod.Post, resource + "/query?size=" + PageSize + "&page=" + page, filter));
                 all.AddRange(Objects(result.GetArray("content")));
                 if (page + 1 >= (result.GetInt("totalPages") ?? 0)) return all;
             }
@@ -116,12 +125,50 @@ namespace GamePlanner.Farever.Source
                 Events = Strings(doc, "events"),
             };
             foreach (Dictionary<string, object> row in Objects(doc.GetArray("drops")))
-                entity.Drops.Add(new Drop(Target(row), Number(row, "amount") ?? 1, Number(row, "maxAmount"), Number(row, "chance")) { Condition = row.GetString("condition") });
+                entity.Drops.Add(DropRow(row));
             foreach (Dictionary<string, object> row in Objects(doc.GetArray("requirements")))
                 entity.Requirements.Add(new Requirement(Target(row), Number(row, "amount") ?? 1, row.GetBool("notConsumed"),
                     row.GetInt("level"), row.GetString("levelOperator")));
             return Track(entity, doc);
         }
+
+        private static T Common<T>(T doc, Dictionary<string, object> source) where T : ContentDoc
+        {
+            doc.ExtId = source.GetString("extId");
+            doc.Name = source.GetString("name");
+            doc.Summary = source.GetString("summary");
+            doc.Description = source.GetString("description");
+            doc.Events = Strings(source, "events");
+            return doc;
+        }
+
+        private static CollectionGroupDoc CollectionGroup(Dictionary<string, object> doc) => Common(new CollectionGroupDoc
+        {
+            Collections = Strings(doc, "collections"),
+            Members = Objects(doc.GetArray("members")).Select(member => new Reference(member.GetString("kind"), member.GetString("extId"))).ToList(),
+            Ordinal = doc.GetInt("ordinal"),
+        }, doc);
+
+        private static SpawnPointDoc SpawnPoint(Dictionary<string, object> doc)
+        {
+            // Reenviar sem as condições as apagaria, e nenhuma entrada tem.
+            if (doc.GetArray("conditions") is { Count: > 0 })
+                throw new InvalidDataException("A entrada " + doc.GetString("extId") + " ganhou condições no site, que esta ferramenta não sabe manter.");
+            return Common(new SpawnPointDoc
+            {
+                Map = doc.GetString("map"),
+                Location = doc.GetString("location"),
+                Position = doc.GetString("position"),
+                RespawnMode = doc.GetString("respawnMode"),
+                RespawnDelayMinutes = doc.GetInt("respawnDelayMinutes"),
+                Occupants = Objects(doc.GetArray("occupants")).Select(row =>
+                    new Occupant(Target(row), Number(row, "chance"), Number(row, "amount"), Number(row, "maxAmount"), row.GetInt("level"))).ToList(),
+                Drops = Objects(doc.GetArray("drops")).Select(DropRow).ToList(),
+            }, doc);
+        }
+
+        private static Drop DropRow(Dictionary<string, object> row) =>
+            new Drop(Target(row), Number(row, "amount") ?? 1, Number(row, "maxAmount"), Number(row, "chance")) { Condition = row.GetString("condition") };
 
         private static Reference Target(Dictionary<string, object> row)
         {

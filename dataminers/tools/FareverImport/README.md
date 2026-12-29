@@ -33,14 +33,14 @@ dotnet run --project tools\FareverImport -- --upload --user <usuário>
 | `--refresh` | desligado; ignora o cache de menos de um dia |
 | `--out <pasta>` | `tools\FareverImport\out` |
 | `--game <id>` | `farever` (criado no primeiro envio, precisa de `platform_admin`) |
-| `--content` | desligado; em vez do mapa, faz criaturas, itens, receitas e ícones |
+| `--content` | desligado; em vez do mapa, faz criaturas, itens, receitas, ícones, masmorras e conjuntos |
 | `--game-dir <pasta>` | achada pela Steam |
 | `--upload`, `--api <url>`, `--user <usuário>` | como no ArcRaidersImport |
 
 Reenviar é seguro, mas o documento vai inteiro: o que foi editado no site em algo importado volta ao que está aqui,
 inclusive a configuração do mapa. Imagens anexadas ficam. O envio nunca apaga: marcador que mudar de lugar no
 MetaForge ganha outro id, e o antigo precisa ser removido à mão. Depois de reenviar o mapa, rode o `--content` de novo: o
-mapa apaga o loot e os status das criaturas.
+mapa apaga o loot e os status das criaturas e o que há dentro das masmorras.
 
 ## O que vira o quê
 
@@ -74,13 +74,16 @@ dotnet run --project tools\FareverImport -- --content --api <url> --upload --use
 ```
 
 A fonte é o `data.cdb` (CastleDB, JSON) dentro de `res.light.pak`, sem criptografia. Envie o mapa antes: as criaturas são
-casadas pelo nome com as entidades do site. Os chefes de masmorra não estão no mapa e entram como entidades novas.
+casadas pelo nome com as entidades do site. As que não estão no mapa mas estão em masmorra ou no Códice entram como
+entidades novas.
 
 **Não desfaz edições do site.** Tudo parte do documento que está lá:
 
 - Entidade: só mudam o nível, os atributos daqui e os drops de itens do jogo.
 - Item com mais de uma revisão: ficam o nome, a descrição, a raridade, o preço e as categorias de lá; nível e atributos
   daqui são atualizados.
+- Entrada de masmorra: entram ou são atualizadas só as criaturas daqui; o resto do ponto fica.
+- Conjunto: nome e textos de lá ficam. A ordem é a daqui, e membro acrescentado à mão vai para o fim do grupo.
 - Ícone só vai para quem não tem. Receita, categoria, raridade e definição de atributo que já existem não são reenviadas.
 
 Para refazer uma receita ou trocar um ícone depois de um patch, apague no site e envie de novo.
@@ -132,3 +135,27 @@ Os valores são para o nível em `stats_level`: o próprio, em peça sorteada ou
 
 São os retratos de `res.pak` (`UI/Portraits`), DDS em BC7 convertidos para PNG. Quem só tem quadro de atlas fica sem.
 O arquivo tem 5,9 GB, mas só o índice e os retratos usados são lidos.
+
+### Masmorras
+
+As fases (`Level/POI` em `res.levels.pak`) são HBSON, o JSON binário do Heaps, lido por `Source/Hbson.cs`. A fase é casada
+com o ponto Dungeon Entrance pelo nome da atividade dela. Em cada ponto:
+
+- **Nível:** o da criatura (`unit.lvl`). O da atividade é só o recomendado. No modo heroico o jogo troca tudo pelo nível
+  máximo.
+- **Quantidade:** pontos de surgimento para um jogador; a máxima é para quatro (`minPlayerCount` e `countPerPlayers`).
+- **Sem quantidade:** criatura que só vem em onda (`waveSpawner`), que se repete durante a luta. O que o chefe invoca por
+  habilidade fica de fora.
+
+Nó com `enabled: false` não conta: a Crabgantua, por exemplo, está duas vezes na fase. Criatura que a fase cita e o banco
+não tem sai como aviso.
+
+### Conjuntos
+
+- **Códice 1 a 4:** uma região por conjunto, com uma seção por tipo de criatura. O jogo não guarda essa ordem, ele a monta ao
+  carregar: percorre os pontos de surgimento das fases e depois os do mundo, na ordem dos arquivos, e registra cada
+  criatura na primeira vez, na zona do ponto e nas de cima. `Creatures/Spawners.cs` faz o mesmo; a regra foi lida no
+  código do jogo. Ficam de fora as que têm a flag `NoCodex`. Criaturas diferentes com o mesmo nome são uma entidade só no
+  site, então a contagem pode ser menor que a do jogo.
+- **Equipamentos para cada classe:** uma seção por peça, por nível e raridade. Peça de duas classes está nas duas; anéis,
+  colares e berloques sem classe estão em todas, porque o jogo só cobra classe.

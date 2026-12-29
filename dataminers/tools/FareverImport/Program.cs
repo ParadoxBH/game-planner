@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -21,7 +22,7 @@ namespace GamePlanner.Farever
 {
     /// <summary>
     /// Importação do mapa do Farever pela API pública do MetaForge: exporta o dataset em JSON para conferir e, com
-    /// --upload, envia para a API. Com --content, faz o mesmo com criaturas, itens, receitas e ícones do jogo instalado. Veja o
+    /// --upload, envia para a API. Com --content, faz o mesmo com criaturas, itens, receitas, ícones e conjuntos do jogo instalado. Veja o
     /// README desta pasta.
     ///
     /// Aberto com duplo clique (sem opções e com console próprio), vira interativo: pergunta se envia e espera
@@ -113,8 +114,15 @@ namespace GamePlanner.Farever
             var dataset = new MinedDataset(gameId, "Farever");
             using var portraits = new Portraits(data.Folder, dataset.Images);
             var creatures = new CreatureDatasetBuilder(data, site, dataset, portraits);
-            creatures.Build();
+            var spawners = new Spawners(data, new Levels(data.Folder), dataset);
+            Dictionary<string, List<Spawners.Resident>> dungeons = spawners.Dungeons(DungeonOccupants.Names(site));
+            var codex = new Codex(data, spawners, creatures);
+            creatures.Build(codex.Units.Concat(dungeons.Values.SelectMany(residents => residents).Select(resident => resident.Unit)).ToHashSet());
+            DungeonOccupants.Build(dungeons, site, dataset, creatures);
             new ItemDatasetBuilder(data, site, dataset, portraits).Build(creatures.UsedItems);
+            var collections = new CollectionBuilder(site, dataset);
+            codex.Build(collections, creatures);
+            ClassCollections.Build(data, dataset, collections);
             return dataset;
         }
 
@@ -189,7 +197,7 @@ namespace GamePlanner.Farever
         {
             Console.WriteLine();
             Console.WriteLine($"Entidades {dataset.Entities.Count}, itens {dataset.Items.Count}, receitas {dataset.Recipes.Count}, imagens {dataset.Images.Count}, locais {dataset.Locations.Count}, pontos {dataset.SpawnPoints.Count}, " +
-                              $"categorias {dataset.Categories.Count}");
+                              $"categorias {dataset.Categories.Count}, conjuntos {dataset.Collections.Count} ({dataset.CollectionGroups.Count} grupos)");
             if (dataset.Warnings.Count > 0)
             {
                 Console.ForegroundColor = ConsoleColor.Yellow;
@@ -239,7 +247,7 @@ namespace GamePlanner.Farever
             Console.WriteLine(@"  --out <pasta>     saída (padrão: tools\FareverImport\out); grava em <out>\<jogo>");
             Console.WriteLine("  --game <id>       id do jogo na API (padrão: farever)");
             Console.WriteLine("  --refresh         busca de novo no MetaForge, mesmo com o cache de menos de um dia");
-            Console.WriteLine("  --content         em vez do mapa, criaturas, itens, receitas e ícones, lidos do jogo instalado e somados ao");
+            Console.WriteLine("  --content         em vez do mapa, criaturas, itens, receitas, ícones e conjuntos, lidos do jogo instalado e somados ao");
             Console.WriteLine("                    que já está no site (--api)");
             Console.WriteLine("  --game-dir <pasta> instalação do Farever (padrão: achada pela Steam)");
             Console.WriteLine("  --upload          além de exportar, envia para a API");
