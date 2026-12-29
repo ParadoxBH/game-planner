@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { Box, Button, CircularProgress, Divider, Paper, Stack, Tooltip, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
-import type { MapMarker, MarkerOccupant, SpawnPointDocument } from "../../api/content";
+import type { MapMarker, MarkerOccupant, Occupant, SpawnPointDocument } from "../../api/content";
 import { currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
 import { useContentDetails } from "../../api/useContent";
-import { formatChance } from "../../utils/format";
+import { formatChance, formatRange } from "../../utils/format";
 import { ContentChip } from "../common/ContentChip";
 import { ContentIcon } from "../common/ContentIcon";
 import { LevelBadge } from "../common/LevelBadge";
@@ -28,8 +28,22 @@ interface MapSpawnPopupProps {
   onEdit?: () => void;
 }
 
-/** Ocupante compacto: ícone com a chance embaixo; o resto fica no tooltip e o clique abre o resumo. */
-function OccupantTile({ occupant, onExpand }: { occupant: MarkerOccupant; onExpand: MapSpawnPopupProps["onExpand"] }) {
+/** Quantos há no ponto. O marcador não traz a quantidade: ela vem do documento, carregado ao abrir. */
+function amountOf(occupant: MarkerOccupant, rows: Occupant[] | undefined): string | null {
+  const row = rows?.find(
+    ({ target, level }) => target.extId === occupant.extId && target.kind === occupant.kind && level === occupant.level,
+  );
+  return row && row.amount !== null ? formatRange(row.amount, row.maxAmount) : null;
+}
+
+interface OccupantTileProps {
+  occupant: MarkerOccupant;
+  amount: string | null;
+  onExpand: MapSpawnPopupProps["onExpand"];
+}
+
+/** Ocupante compacto: ícone com a quantidade e a chance embaixo; o resto fica no tooltip e o clique abre o resumo. */
+function OccupantTile({ occupant, amount, onExpand }: OccupantTileProps) {
   const name = occupant.name ?? occupant.extId;
   const expandable = occupant.kind !== "category";
   const tooltip = (
@@ -37,6 +51,7 @@ function OccupantTile({ occupant, onExpand }: { occupant: MarkerOccupant; onExpa
       <Typography variant="body2" fontWeight={700}>
         {name}
       </Typography>
+      {amount && <Typography variant="caption">Quantidade: {amount}</Typography>}
       {occupant.chance !== null && <Typography variant="caption">Chance: {formatChance(occupant.chance)}</Typography>}
       {occupant.level !== null && <Typography variant="caption">Nível {occupant.level}</Typography>}
       {occupant.respawnDelayMinutes !== null && <Typography variant="caption">Respawn: {occupant.respawnDelayMinutes} min</Typography>}
@@ -75,6 +90,11 @@ function OccupantTile({ occupant, onExpand }: { occupant: MarkerOccupant; onExpa
           </Paper>
           <LevelBadge level={occupant.level} />
         </Box>
+        {amount && (
+          <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2, fontWeight: 600 }}>
+            {amount}x
+          </Typography>
+        )}
         {occupant.chance !== null && (
           <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1.2, fontWeight: 600 }}>
             {formatChance(occupant.chance)}
@@ -115,7 +135,7 @@ export function MapSpawnPopup({ gameId, marker, isCollected, onToggleCollected, 
           <Stack direction={"row"} spacing={1} flexWrap="wrap" useFlexGap={!singleOccupants} alignItems={!singleOccupants ? undefined : "center"}>
             {marker.occupants.map((occupant, index) => (
               <>
-                <OccupantTile key={index} occupant={occupant} onExpand={onExpand} />
+                <OccupantTile key={index} occupant={occupant} amount={amountOf(occupant, point?.occupants)} onExpand={onExpand} />
                 {singleOccupants && <Stack flex={1}>
                   {occupant.name}
                 </Stack>}
