@@ -57,6 +57,9 @@ namespace GamePlanner.Farever.Items
 
         public string Item(JsonElement item, string field) => Resolve(ItemText(item, field), token => ItemToken(item, token));
 
+        /// <summary>Texto só com [marcadores].</summary>
+        public string Plain(string text) => Resolve(text, _ => null);
+
         /// <summary>Descrição da habilidade; dano e cura dependem do personagem e saem sem número.</summary>
         public string Skill(string id) =>
             _skills.TryGetValue(id, out JsonElement skill) ? Resolve(skill.Get("texts")?.Text("desc"), token => SkillToken(skill, token)) : null;

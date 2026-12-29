@@ -69,14 +69,19 @@ namespace GamePlanner.Farever.Creatures
             public int Level => Line.Int("lvl");
             public int MaxLevel => Math.Max(Level, Line.Int("maxLvl"));
 
-            /// <summary>Tabelas de loot fora do modo heroico: as próprias ou, sem elas, a da família.</summary>
+            public string HeroicLootTable => Line.Get("props")?.Text("heroicLootTable");
+
+            public IEnumerable<string> Skills() =>
+                Line.Items("skills").Select(skill => skill.Text("skill")).Where(skill => skill != null).Distinct();
+
+            /// <summary>
+            /// Tabelas de loot fora do modo heroico: a da família e as próprias. Que elas se somam é dedução; o
+            /// MetaForge lista assim.
+            /// </summary>
             public IEnumerable<string> LootTables()
             {
                 JsonElement? props = Line.Get("props");
-                string own = props?.Text("lootTable");
-                string boss = props?.Text("bossLootTable");
-                if (own == null && boss == null) own = FamilyTable();
-                return new[] { own, boss }.Where(table => table != null).Distinct();
+                return new[] { FamilyTable(), props?.Text("lootTable"), props?.Text("bossLootTable") }.Where(table => table != null).Distinct();
             }
 
             private string FamilyTable()

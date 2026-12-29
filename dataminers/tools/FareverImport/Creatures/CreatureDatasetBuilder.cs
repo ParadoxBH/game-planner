@@ -43,6 +43,7 @@ namespace GamePlanner.Farever.Creatures
         private readonly Bestiary _bestiary;
         private readonly Dictionary<string, JsonElement> _items;
         private readonly Portraits _portraits;
+        private readonly GameText _text;
 
         /// <summary>Itens citados nos drops.</summary>
         public readonly HashSet<string> UsedItems = new HashSet<string>();
@@ -52,6 +53,7 @@ namespace GamePlanner.Farever.Creatures
             _site = site;
             _dataset = dataset;
             _portraits = portraits;
+            _text = new GameText(data);
             _bestiary = new Bestiary(data);
             _loot = new LootTables(data);
             _items = data.Lines("item");
@@ -117,6 +119,7 @@ namespace GamePlanner.Farever.Creatures
             List<Bestiary.Unit> levelled = units.Where(unit => unit.Level > 0).ToList();
             if (levelled.Count > 0) SetStats(entity, levelled.MinBy(unit => unit.Level), levelled.MaxBy(unit => unit.MaxLevel));
             SetDrops(entity, levelled);
+            if (string.IsNullOrWhiteSpace(entity.Description)) entity.Description = Description(units);
             if (!_site.HasIcon(entity)) entity.IconImage = units.Select(unit => _portraits.Of(unit.Line)).FirstOrDefault(icon => icon != null);
             _dataset.Add(entity);
         }
@@ -146,6 +149,17 @@ namespace GamePlanner.Farever.Creatures
             if (weakest.Flags.Contains("NoPushback")) Set("knockback_immune", true);
         }
 
+        /// <summary>O texto do jogo e as habilidades com nome.</summary>
+        private string Description(List<Bestiary.Unit> units)
+        {
+            string text = units.Select(unit => _text.Plain(unit.Line.Get("texts")?.Text("desc"))).FirstOrDefault(value => value != null);
+            List<string> skills = units.SelectMany(unit => unit.Skills()).Where(skill => _text.SkillName(skill) != null)
+                .Select(skill => "• " + _text.SkillName(skill) + (_text.Skill(skill) is { } what ? ": " + what : "")).Distinct().ToList();
+            string list = skills.Count == 0 ? null : "Skills:\n" + string.Join("\n", skills);
+            string all = string.Join("\n\n", new[] { text, list }.Where(part => part != null));
+            return all.Length == 0 ? null : all;
+        }
+
         private static string Rank(HashSet<string> flags) =>
             flags.Contains("Boss") ? "Chefe"
             : flags.Contains("Miniboss") ? "Subchefe"
@@ -159,12 +173,12 @@ namespace GamePlanner.Farever.Creatures
         /// </summary>
         private void SetDrops(EntityDoc entity, List<Bestiary.Unit> units)
         {
-            var best = new Dictionary<string, LootChance>();
+            var best = new Dictionary<(string Item, string Condition), LootChance>();
             foreach (Bestiary.Unit unit in units)
             {
                 for (int level = unit.Level; level <= unit.MaxLevel; level++)
                 {
-                    foreach ((string item, LootChance drop) in _loot.Of(unit, level))
+                    foreach (((string Item, string Condition) item, LootChance drop) in _loot.Of(unit, level))
                     {
                         best[item] = best.TryGetValue(item, out LootChance other)
                             ? new LootChance(Math.Max(other.Chance, drop.Chance), Math.Min(other.Min, drop.Min), Math.Max(other.Max, drop.Max))
@@ -175,11 +189,12 @@ namespace GamePlanner.Farever.Creatures
 
             HashSet<string> ours = _items.Keys.Select(ItemDatasetBuilder.Id).ToHashSet();
             entity.Drops.RemoveAll(drop => drop.Target.Kind == ContentKinds.Item && ours.Contains(drop.Target.ExtId));
-            foreach ((string item, LootChance drop) in best.OrderByDescending(pair => pair.Value.Chance).ThenBy(pair => pair.Key, StringComparer.Ordinal))
+            foreach (((string item, string condition), LootChance drop) in best.OrderBy(pair => pair.Key.Condition != null)
+                         .ThenByDescending(pair => pair.Value.Chance).ThenBy(pair => pair.Key.Item, StringComparer.Ordinal))
             {
                 if (!_items.ContainsKey(item)) continue;
                 UsedItems.Add(item);
-                entity.Drops.Add(new Drop(Reference.Item(ItemDatasetBuilder.Id(item)), drop.Min, drop.Max > drop.Min ? drop.Max : null, Math.Round(drop.Chance, 6)));
+                entity.Drops.Add(new Drop(Reference.Item(ItemDatasetBuilder.Id(item)), drop.Min, drop.Max > drop.Min ? drop.Max : null, Math.Round(drop.Chance, 6)) { Condition = condition });
             }
         }
     }

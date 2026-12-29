@@ -40,6 +40,8 @@ namespace GamePlanner.Farever.Items
             new AttributeDefinitionDoc("item_faction", "Facção", "Item", 54),
             new AttributeDefinitionDoc("random_gear", "Pode sair como Random Gear", "Item", 55),
             new AttributeDefinitionDoc("unique_equipped", "Único", "Item", 56),
+            // Fecha o grupo dos atributos: diz para qual nível a conta foi feita.
+            new AttributeDefinitionDoc("stats_level", "Nível destes valores", "Atributos", 120),
             new AttributeDefinitionDoc("health_restored", "Vida recuperada", "Efeito", 150),
             new AttributeDefinitionDoc("effect_duration", "Duração", "Efeito", 151, "s"),
             new AttributeDefinitionDoc("inventory_slots", "Espaços de inventário", "Efeito", 152),
@@ -63,6 +65,8 @@ namespace GamePlanner.Farever.Items
         private readonly MinedDataset _dataset;
         private readonly Portraits _portraits;
         private readonly GameText _text;
+        private readonly GearStats _gear;
+        private readonly HashSet<string> _crafted;
         private readonly Dictionary<string, JsonElement> _items;
         private readonly Dictionary<string, JsonElement> _types;
         private readonly Dictionary<string, JsonElement> _aptitudes;
@@ -79,6 +83,7 @@ namespace GamePlanner.Farever.Items
             _dataset = dataset;
             _portraits = portraits;
             _text = new GameText(data);
+            _gear = new GearStats(data);
             _items = data.Lines("item");
             _types = data.Lines("itemType");
             _aptitudes = data.Lines("aptitude");
@@ -86,6 +91,7 @@ namespace GamePlanner.Farever.Items
             _jobs = data.Lines("job");
             _flags = data.FlagNames("item", "flags");
             _crafts = data.Rows("craft").Where(craft => craft.Text("item") != null).ToList();
+            _crafted = _crafts.Select(craft => craft.Text("item")).ToHashSet();
             foreach (JsonElement craft in _crafts)
                 if (craft.Text("unlockSource") is { } recipe) _recipes[recipe] = craft;
         }
@@ -124,14 +130,15 @@ namespace GamePlanner.Farever.Items
                 item.Description = Description(id, line);
                 item.Categories.Clear();
                 item.RarityCode = line.Text("rarity");
-                item.BaseSellPrice = SellPrice(line);
-                item.Currency = item.BaseSellPrice == null ? null : Reference.Item(Gold);
+                item.BaseSellPrice = null;
             }
+            item.BaseSellPrice ??= SellPrice(id, line);
+            item.Currency ??= item.BaseSellPrice == null ? null : Reference.Item(Gold);
             if (line.Int("level") > 0) item.Level = line.Int("level");
             foreach (string category in Categories(line.Text("type")))
                 if (!item.Categories.Contains(category)) item.Categories.Add(category);
             foreach (AttributeDefinitionDoc definition in Definitions.Concat(Affixes.Values)) item.Attributes.Remove(definition.Key);
-            SetAttributes(item.Attributes, line);
+            SetAttributes(item.Attributes, id, line);
             if (!_site.HasIcon(item)) item.IconImage = _portraits.Of(line);
             _dataset.Add(item);
             if (line.Get("props")?.Get("completable") is { } completable)
@@ -147,8 +154,11 @@ namespace GamePlanner.Farever.Items
             if (line.Text("type") == Package && line.Get("props")?.Get("completable") is { } package &&
                 package.Items("require").FirstOrDefault().Text("kind") is { } content)
                 return _text.Item(line, "name") + ": " + Name(content);
-            return _text.Item(line, "name");
+            return _text.Item(line, "name") ?? (NamedInDescription(line) ? _text.Item(line, "desc") : null);
         }
+
+        /// <summary>Há equipamento em que o jogo gravou o nome no lugar da descrição.</summary>
+        private bool NamedInDescription(JsonElement line) => _text.ItemText(line, "name") == null && Inherits(line.Text("type"), "Gear");
 
         private string RecipeText(JsonElement craft, string field) =>
             _jobs.TryGetValue(craft.Text("job") ?? "", out JsonElement job)
@@ -163,7 +173,7 @@ namespace GamePlanner.Farever.Items
                 if (!string.IsNullOrWhiteSpace(text)) parts.Add(text);
             }
             if (_recipes.TryGetValue(id, out JsonElement craft)) Add(RecipeText(craft, "recipeDesc"));
-            Add(_text.Item(line, "desc"));
+            if (!NamedInDescription(line)) Add(_text.Item(line, "desc"));
             Add(_text.Item(line, "flavorDesc"));
             List<string> skills = line.Items("skills").Select(skill => skill.Text("skill"))
                 .Where(skill => _text.SkillName(skill) != null)
@@ -173,16 +183,27 @@ namespace GamePlanner.Farever.Items
         }
 
         /// <summary>
-        /// O valor do banco, só onde ele é o preço: em equipamento o jogo calcula pelo nível, e 1 é o que fica em quase
-        /// tudo que não teve preço definido.
+        /// O mesmo equipamento cai em vários níveis. O sorteado (Common e Uncommon) e o fabricado têm nível próprio; nos
+        /// outros a conta é para o nível máximo do jogo.
         /// </summary>
-        private double? SellPrice(JsonElement line)
+        private int StatsLevel(string id, JsonElement line)
         {
-            if (HasFlag(line, "NoSell") || Inherits(line.Text("type"), "Gear") || line.Text("type") == "Currency") return null;
+            bool own = _crafted.Contains(id) || line.Int("iLevel") > 1 || !Inherits(line.Text("type"), "Weapon") && line.Int("level") > 1;
+            return own && line.Int("level") > 0 ? line.Int("level") : _gear.MaxLevel;
+        }
+
+        /// <summary>
+        /// Em equipamento o preço é calculado; no resto vale o do banco, onde 1 é o que fica em quase tudo que não teve
+        /// preço definido. O fabricado usa outra conta, pelos ingredientes, e fica sem preço.
+        /// </summary>
+        private double? SellPrice(string id, JsonElement line)
+        {
+            if (HasFlag(line, "NoSell") || line.Text("type") == "Currency") return null;
+            if (Inherits(line.Text("type"), "Gear")) return _crafted.Contains(id) ? null : _gear.SellPrice(line, StatsLevel(id, line));
             return line.Number("sellPrice") is > 1 and { } price ? price : null;
         }
 
-        private void SetAttributes(Dictionary<string, object> attributes, JsonElement line)
+        private void SetAttributes(Dictionary<string, object> attributes, string id, JsonElement line)
         {
             void Set(string key, object value)
             {
@@ -197,12 +218,18 @@ namespace GamePlanner.Farever.Items
             if (HasFlag(line, "WorldLoot") && Inherits(line.Text("type"), "Gear")) Set("random_gear", true);
             if (HasFlag(line, "Unique")) Set("unique_equipped", true);
 
+            int level = StatsLevel(id, line);
+            Dictionary<string, double> stats = Inherits(line.Text("type"), "Gear") ? _gear.Of(line, level) : new Dictionary<string, double>();
+            foreach ((string attribute, double value) in stats)
+                if (Affixes.TryGetValue(attribute, out AttributeDefinitionDoc definition)) Set(definition.Key, value);
+            if (stats.Count > 0) Set("stats_level", level);
+
             foreach (JsonElement affix in line.Items("affixes"))
             {
                 if (affix.Number("val") is not { } value) continue;
                 if (affix.Text("ref") == "InventorySize_Flat") Set("inventory_slots", value);
                 else if (affix.Text("ref") == "TAttribute_Flat" && Affixes.TryGetValue(affix.Get("target")?.Text("attribute") ?? "", out AttributeDefinitionDoc definition))
-                    Set(definition.Key, value);
+                    Set(definition.Key, value + stats.GetValueOrDefault(affix.Get("target")?.Text("attribute")));
             }
 
             JsonElement? props = line.Get("props");

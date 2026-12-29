@@ -116,7 +116,7 @@ namespace GamePlanner.Farever.Source
                 Events = Strings(doc, "events"),
             };
             foreach (Dictionary<string, object> row in Objects(doc.GetArray("drops")))
-                entity.Drops.Add(new Drop(Target(row), Number(row, "amount") ?? 1, Number(row, "maxAmount"), Number(row, "chance")));
+                entity.Drops.Add(new Drop(Target(row), Number(row, "amount") ?? 1, Number(row, "maxAmount"), Number(row, "chance")) { Condition = row.GetString("condition") });
             foreach (Dictionary<string, object> row in Objects(doc.GetArray("requirements")))
                 entity.Requirements.Add(new Requirement(Target(row), Number(row, "amount") ?? 1, row.GetBool("notConsumed"),
                     row.GetInt("level"), row.GetString("levelOperator")));

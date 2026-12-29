@@ -93,7 +93,10 @@ O que vem direto do banco e o que é dedução nossa, porque a conta é feita pe
 - **Dedução:** tabela com a flag `Weights` sorteia uma linha pelo peso; as outras rolam cada linha à parte.
 - **Dedução:** inimigo com a flag `Unique` também usa a tabela `FoeUniqueDrops`, pelo nome dela.
 
-Quando a chance muda com o nível, fica a maior. Loot só do modo heroico ou que exige reputação fica de fora.
+- **Dedução:** a tabela da família soma com as da própria criatura. O MetaForge lista assim.
+
+Quando a chance muda com o nível, fica a maior. Loot do modo heroico ou que exige reputação vai com a condição escrita no
+drop. Linha que pede um nível em que a criatura não aparece fica de fora (o MetaForge mostra essas também).
 
 ### Itens
 
@@ -103,10 +106,27 @@ nenhum drop cita. As receitas são as de profissão (`craft`, com a ferramenta n
 
 O que não vai, por não estar no banco ou não estar claro:
 
-- status principal e preço de venda dos equipamentos: o jogo calcula pelo nível;
 - preço 1, que é o que fica em quase tudo que não teve preço definido;
 - custo em ouro das receitas (`craft.cost`) e a tabela extra que elas sorteiam (`craft.loot`);
 - texto de habilidade com número que não se resolve: sai só o nome dela.
+
+### Atributos dos equipamentos
+
+`Items/GearStats.cs` refaz a conta do jogo. Com nível efetivo = nível + bônus da raridade (`iLevelBonus` / 10) e
+passo = nível efetivo - 1, de 49:
+
+| Grupo | Conta |
+| --- | --- |
+| principal | curva exponencial da classe × proporção geral (0,5 a 0,9, também exponencial) × proporção da peça; com duas classes, × 0,75 |
+| vitalidade | média das classes, igual à de cima, ÷ 3 |
+| secundários | curva × proporção da peça ÷ número de classes; qual deles, a facção decide |
+| armadura | reta de 162 a 1795 × proporção da peça × r / (1 - r), com r = redução média das classes, relativo a r = 0,25 |
+
+Uncommon de uma classe só tem vitalidade; de duas, só os principais. Isso e o peso da raridade no preço não estão no
+banco: saíram dos valores publicados pelo MetaForge. Em 17 peças conferidas com ele (2026-12-28), só uma divergiu, em 1
+ponto de armadura.
+
+Os valores são para o nível em `stats_level`: o próprio, em peça sorteada ou fabricada, e o máximo do jogo nas outras.
 
 ### Ícones
 

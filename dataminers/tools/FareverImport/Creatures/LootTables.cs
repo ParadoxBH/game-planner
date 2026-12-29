@@ -11,6 +11,7 @@ namespace GamePlanner.Farever.Creatures
 
     /// <summary>
     /// Abre as tabelas de loot (uma linha pode apontar para outra tabela) e devolve a chance final de cada item.
+    /// O que só cai em certa situação (modo heroico) sai separado, com a condição na chave.
     /// Tabela comum rola cada linha à parte; com a flag Weights sai uma linha só, na proporção dos pesos.
     /// </summary>
     public sealed class LootTables
@@ -20,24 +21,31 @@ namespace GamePlanner.Farever.Creatures
 
         private static readonly string[] SpecialFlags = { "Elite", "Boss", "Miniboss", "Unique" };
 
+        /// <summary>Dificuldade a partir da qual a masmorra é heroica.</summary>
+        private const int Heroic = 2;
+        private const string HeroicOnly = "Modo heroico";
+
         private readonly Dictionary<string, JsonElement> _tables;
         private readonly string[] _tableFlags;
         private readonly string[] _conditions;
+        private readonly Dictionary<string, JsonElement> _factions;
 
         public LootTables(GameData data)
         {
             _tables = data.Lines("lootTable");
             _tableFlags = data.FlagNames("lootTable", "flags");
             _conditions = data.FlagNames("lootTable@loot", "conds");
+            _factions = data.Lines("faction");
         }
 
-        public Dictionary<string, LootChance> Of(Bestiary.Unit unit, int level)
+        public Dictionary<(string Item, string Condition), LootChance> Of(Bestiary.Unit unit, int level)
         {
-            var result = new Dictionary<string, LootChance>();
+            var result = new Dictionary<(string Item, string Condition), LootChance>();
             if (unit.Flags.Contains("NoLoot")) return result;
             int foe = FoeConditions(unit.Flags);
-            foreach (string table in unit.LootTables()) Roll(table, level, foe, 1, result, new HashSet<string>());
-            if (unit.Flags.Contains("Unique")) Roll(UniqueTable, level, foe, 1, result, new HashSet<string>());
+            foreach (string table in unit.LootTables()) Roll(table, level, foe, 1, null, result, new HashSet<string>());
+            if (unit.HeroicLootTable is { } heroic) Roll(heroic, level, foe, 1, HeroicOnly, result, new HashSet<string>());
+            if (unit.Flags.Contains("Unique")) Roll(UniqueTable, level, foe, 1, null, result, new HashSet<string>());
             return result;
         }
 
@@ -58,7 +66,8 @@ namespace GamePlanner.Farever.Creatures
             return index < 0 ? 0 : 1 << index;
         }
 
-        private void Roll(string id, int level, int foe, double chance, Dictionary<string, LootChance> result, HashSet<string> open)
+        private void Roll(string id, int level, int foe, double chance, string condition,
+            Dictionary<(string Item, string Condition), LootChance> result, HashSet<string> open)
         {
             if (!_tables.TryGetValue(id, out JsonElement table) || !open.Add(id)) return;
             List<JsonElement> rows = table.Items("loot").Where(row => Applies(row, level, foe)).ToList();
@@ -70,13 +79,14 @@ namespace GamePlanner.Farever.Creatures
                 {
                     double own = Math.Min(1, chance * (row.Number("proba") ?? 0) / total);
                     if (own <= 0) continue;
-                    if (row.Text("lootTable") is { } nested) Roll(nested, level, foe, own, result, open);
+                    string when = Condition(row) ?? condition;
+                    if (row.Text("lootTable") is { } nested) Roll(nested, level, foe, own, when, result, open);
                     else if (row.Text("item") is { } item)
                     {
                         int min = Math.Max(1, row.Int("itemMin"));
                         var drop = new LootChance(own, min, Math.Max(min, row.Int("itemMax")));
                         // O mesmo item em duas linhas: a chance de sair em pelo menos uma.
-                        result[item] = result.TryGetValue(item, out LootChance other)
+                        result[(item, when)] = result.TryGetValue((item, when), out LootChance other)
                             ? new LootChance(1 - (1 - other.Chance) * (1 - own), Math.Min(other.Min, drop.Min), Math.Max(other.Max, drop.Max))
                             : drop;
                     }
@@ -85,12 +95,23 @@ namespace GamePlanner.Farever.Creatures
             open.Remove(id);
         }
 
-        /// <summary>Linha com condição (dificuldade heroica, reputação) fica de fora: não vale para todo mundo.</summary>
+        /// <summary>Exigência da linha em texto; nulo quando ela vale sempre.</summary>
+        private string Condition(JsonElement row)
+        {
+            JsonElement? conditions = row.Get("conditions");
+            if (conditions?.Get("reputation") is { } reputation)
+            {
+                string faction = reputation.Text("faction");
+                string name = _factions.TryGetValue(faction ?? "", out JsonElement line) ? line.Get("texts")?.Text("name") : null;
+                return "Reputação " + reputation.Int("level") + ": " + (name ?? faction);
+            }
+            IEnumerable<JsonElement> min = conditions?.Get("difficulty")?.Items("min") ?? Enumerable.Empty<JsonElement>();
+            return min.Any(value => value.ValueKind == JsonValueKind.Number && value.GetDouble() >= Heroic) ? HeroicOnly : null;
+        }
+
         private static bool Applies(JsonElement row, int level, int foe)
         {
             if (level < (row.Number("minLvl") ?? 0) || level > (row.Number("maxLvl") ?? double.MaxValue)) return false;
-            if (row.Get("conditions") is { ValueKind: JsonValueKind.Object } conditions &&
-                conditions.EnumerateObject().Any(condition => condition.Value.ValueKind != JsonValueKind.Null)) return false;
             int required = row.Int("conds");
             return required == 0 || (required & foe) != 0;
         }
