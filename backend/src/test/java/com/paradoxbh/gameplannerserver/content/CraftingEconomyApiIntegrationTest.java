@@ -233,14 +233,17 @@ class CraftingEconomyApiIntegrationTest extends ContentApiTest {
                     { 'target': { 'kind': 'item', 'extId': 'machado' }, 'amount': 1, 'notConsumed': true } ],
                   'drops': [
                     { 'target': { 'kind': 'item', 'extId': 'couro' }, 'chance': 1, 'amount': 1 },
-                    { 'target': { 'kind': 'item', 'extId': 'couro' }, 'chance': 0.33, 'amount': 1, 'maxAmount': 3 } ] }
+                    { 'target': { 'kind': 'item', 'extId': 'couro' }, 'chance': 0.33, 'amount': 1, 'maxAmount': 3,
+                      'condition': 'Modo heroico' } ] }
                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.requirements[0].notConsumed").value(false))
                 .andExpect(jsonPath("$.requirements[1].notConsumed").value(true))
                 .andExpect(jsonPath("$.drops.length()").value(2))
                 .andExpect(jsonPath("$.drops[1].chance").value(0.33))
-                .andExpect(jsonPath("$.drops[1].maxAmount").value(3));
+                .andExpect(jsonPath("$.drops[0].condition").doesNotExist())
+                .andExpect(jsonPath("$.drops[1].maxAmount").value(3))
+                .andExpect(jsonPath("$.drops[1].condition").value("Modo heroico"));
 
         mvc.perform(query(ENTITIES, and(rule("drops", "equal", "item:couro")), game)).andExpect(jsonPath("$.total").value(1));
         mvc.perform(query(ENTITIES, and(rule("requires", "equal", "machado")), game)).andExpect(jsonPath("$.total").value(1));

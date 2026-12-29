@@ -2,6 +2,7 @@ import { Stack, Typography } from "@mui/material";
 import { useParams } from "react-router-dom";
 import type {
   CollectionGroupDocument,
+  Drop,
   EntityDocument,
   RedemptionCodeDocument,
   Reference,
@@ -12,6 +13,10 @@ import { ContentChip } from "./ContentChip";
 import { ContentIcon } from "./ContentIcon";
 import { DataCard } from "./DataCard";
 import { DataChip } from "./DataChip";
+
+function dropLabel({ amount, maxAmount, chance, condition }: Drop): string {
+  return [`${formatRange(amount, maxAmount)}x`, formatChance(chance), condition].filter(Boolean).join(" · ");
+}
 
 /** Entidades que dropam o alvo, com a quantidade e a chance de cada entrada. */
 export function ApiDroppedBy({ entities, target }: { entities: EntityDocument[]; target: Reference }) {
@@ -39,7 +44,7 @@ export function ApiDroppedBy({ entities, target }: { entities: EntityDocument[];
               {entity.drops
                 .filter((drop) => sameTarget(drop.target, target))
                 .map((drop, index) => (
-                  <DataChip key={index} label={`${formatRange(drop.amount, drop.maxAmount)}x · ${formatChance(drop.chance)}`} />
+                  <DataChip key={index} label={dropLabel(drop)} />
                 ))}
             </Stack>
           </Stack>

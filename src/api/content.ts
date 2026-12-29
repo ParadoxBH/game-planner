@@ -100,6 +100,8 @@ export interface Drop {
   chance: number | null;
   amount: number;
   maxAmount: number | null;
+  /** Quando a entrada vale, ex.: "Modo heroico"; null, sempre. */
+  condition: string | null;
 }
 
 export interface Occupant {

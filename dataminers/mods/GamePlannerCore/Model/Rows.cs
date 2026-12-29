@@ -67,6 +67,8 @@ namespace GamePlanner.Core.Model
         public double? Chance;
         public double Amount;
         public double? MaxAmount;
+        /// <summary>Quando vale, em texto curto ("Modo heroico"); nulo, sempre.</summary>
+        public string Condition;
 
         public Drop(Reference target, double amount, double? maxAmount = null, double? chance = null)
         {
@@ -78,6 +80,7 @@ namespace GamePlanner.Core.Model
             .Field("chance", Chance)
             .Name("amount").Value(Amount)
             .Field("maxAmount", MaxAmount)
+            .Field("condition", Condition)
             .EndObject();
     }
 

@@ -80,6 +80,8 @@ interface DropRow {
   chance: string;
   amount: string;
   maxAmount: string;
+  /** Não se edita aqui; vai junto para não se perder ao salvar. */
+  condition: string | null;
 }
 
 type Picking = { list: "occupants" | "drops"; index: number | null } | null;
@@ -257,6 +259,7 @@ function MapContentForm({
       chance: chanceIn(drop.chance),
       amount: drop.amount === null ? "" : String(drop.amount),
       maxAmount: drop.maxAmount === null ? "" : String(drop.maxAmount),
+      condition: drop.condition,
     })),
   );
   const [respawnMode, setRespawnMode] = useState(saved?.respawnMode ?? "");
@@ -394,6 +397,7 @@ function MapContentForm({
               chance: chanceOut(row.chance),
               amount: numberOf(row.amount) ?? 1,
               maxAmount: numberOf(row.maxAmount),
+              condition: row.condition,
             })),
             conditions,
             events,
@@ -1097,6 +1101,7 @@ function MapContentForm({
                     chance: "",
                     amount: "1",
                     maxAmount: "",
+                    condition: null,
                   },
                 ]);
             }

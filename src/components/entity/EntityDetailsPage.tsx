@@ -308,6 +308,11 @@ export function EntityDetailsPage() {
                       <Typography variant="caption" color="text.secondary">
                         {formatRange(drop.amount, drop.maxAmount)}x · {formatChance(drop.chance)}
                       </Typography>
+                      {drop.condition && (
+                        <Typography variant="caption" color="warning.main">
+                          {drop.condition}
+                        </Typography>
+                      )}
                     </Stack>
                   </DataCard>
                 </Grid>

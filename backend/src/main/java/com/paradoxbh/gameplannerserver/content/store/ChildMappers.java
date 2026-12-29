@@ -37,12 +37,13 @@ final class ChildMappers {
                 "target_ext_id", drop.target().extId(),
                 "chance", drop.chance(),
                 "amount", drop.amount(),
-                "max_amount", drop.maxAmount());
+                "max_amount", drop.maxAmount(),
+                "condition_text", drop.condition());
     }
 
     static Drop drop(Map<String, Object> row) {
         return new Drop(Rows.reference(row, "target_kind", "target_ext_id"), Rows.decimal(row, "chance"),
-                Rows.decimal(row, "amount"), Rows.decimal(row, "max_amount"));
+                Rows.decimal(row, "amount"), Rows.decimal(row, "max_amount"), Rows.string(row, "condition_text"));
     }
 
     static Map<String, Object> unlockRow(RecipeUnlock unlock) {

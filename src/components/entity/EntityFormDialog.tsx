@@ -66,6 +66,7 @@ interface DropRow {
   chance: string;
   amount: string;
   maxAmount: string;
+  condition: string;
 }
 
 interface EntityForm {
@@ -120,6 +121,7 @@ function formOf(entity: EntityDocument | null): EntityForm {
       chance: chanceIn(drop.chance),
       amount: String(drop.amount),
       maxAmount: text(drop.maxAmount),
+      condition: drop.condition ?? "",
     })),
   };
 }
@@ -236,7 +238,7 @@ export function EntityFormDialog({
               { key: key(), target, amount: "1", notConsumed: false, level: "", levelOperator: "exact" as LevelOperator },
             ],
           }
-        : { ...current, drops: [...current.drops, { key: key(), target, chance: "", amount: "1", maxAmount: "" }] },
+        : { ...current, drops: [...current.drops, { key: key(), target, chance: "", amount: "1", maxAmount: "", condition: "" }] },
     );
   };
 
@@ -294,6 +296,7 @@ export function EntityFormDialog({
           chance: chanceOut(row.chance),
           amount: numberOf(row.amount),
           maxAmount: numberOf(row.maxAmount),
+          condition: row.condition.trim() || null,
         })),
       },
       [{ file: icon, usage: "icon" }],
@@ -645,6 +648,15 @@ export function EntityFormDialog({
                       input: { endAdornment: <InputAdornment position="end">%</InputAdornment> },
                       htmlInput: { inputMode: "decimal" },
                     }}
+                  />
+                  <TextField
+                    label="Condição"
+                    size="small"
+                    value={row.condition}
+                    onChange={(event) => updateRow("drops", index, { condition: event.target.value })}
+                    placeholder="Sempre"
+                    sx={{ width: 160 }}
+                    slotProps={{ htmlInput: { maxLength: 100 } }}
                   />
                 </TargetRow>
               );

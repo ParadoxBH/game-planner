@@ -443,7 +443,7 @@ CREATE TABLE drop_entry (         -- unifica entity.drops e referencePoint.custo
   source_ext_id text NOT NULL,
   ordinal int,
   target_kind text, target_ext_id text NOT NULL,
-  chance numeric, amount numeric NOT NULL, max_amount numeric,
+  chance numeric, amount numeric NOT NULL, max_amount numeric, condition_text text,
   PRIMARY KEY (game_id, source_kind, source_ext_id, ordinal)
 );
 ```

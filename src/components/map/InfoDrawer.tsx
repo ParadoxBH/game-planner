@@ -220,7 +220,7 @@ function EntityPanel({ gameId, id, onPush, onSelectMap }: PanelProps) {
                 key={index}
                 target={drop.target}
                 references={references}
-                caption={formatChance(drop.chance)}
+                caption={[formatChance(drop.chance), drop.condition].filter(Boolean).join(" · ")}
                 label={`${formatRange(drop.amount, drop.maxAmount)}x`}
                 onPush={onPush}
               />
@@ -285,7 +285,7 @@ function ItemPanel({ gameId, id, onPush, onSelectMap }: PanelProps) {
                       </Typography>
                       {drop && (
                         <Typography variant="caption" color="text.secondary">
-                          {formatChance(drop.chance)}
+                          {[formatChance(drop.chance), drop.condition].filter(Boolean).join(" · ")}
                         </Typography>
                       )}
                     </Stack>
