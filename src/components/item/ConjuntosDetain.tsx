@@ -52,6 +52,7 @@ import { ContentIcon } from "../common/ContentIcon";
 import { QueryBuilder } from "../common/QueryBuilder";
 import { describeError } from "../common/contentForm";
 import { DataCard } from "../common/DataCard";
+import { registeredTarget } from "../preview/previewTarget";
 import { StyledContainer } from "../common/StyledContainer";
 import { StyledDialog } from "../common/StyledDialog";
 import { CollectionFormDialog } from "./CollectionFormDialog";
@@ -118,6 +119,7 @@ function MemberGrid({ members, references, collected, onToggle }: MemberGridProp
           <Grid size={{ xs: 6, sm: 4, md: 3, lg: 2 }} key={`${member.kind ?? ""}:${member.extId}`}>
             <Box sx={{ position: "relative", height: "100%" }}>
               <DataCard
+                preview={registeredTarget(member, resolved)}
                 sx={{
                   p: 1.5,
                   pt: 2,

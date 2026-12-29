@@ -12,6 +12,7 @@ import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
 import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { LevelBadge } from "../common/LevelBadge";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** O que os renderers precisam além do item. */
 export interface ItemListView {
@@ -243,7 +244,7 @@ export function itemListCells(item: ItemDocument, view: ItemListView): ReactNode
 
 export function ApiItemIcon({ item, view }: { item: ItemDocument; view: ItemListView }) {
   return (
-    <Tooltip title={item.name}>
+    <PreviewTooltip target={{ kind: "item", extId: item.extId }} title={item.name}>
       <Box
         component={RouterLink}
         to={itemRoute(view, item)}
@@ -257,6 +258,6 @@ export function ApiItemIcon({ item, view }: { item: ItemDocument; view: ItemList
           definition={view.highlightAttribute ? view.attributes.get(view.highlightAttribute) : undefined}
         />
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }

@@ -1,6 +1,7 @@
 import { Grid, Stack, Typography } from "@mui/material";
 import type { MediaLink, MediaUsage } from "../../api/content";
 import { currentMedia } from "../../api/references";
+import { previewAttributes } from "../preview/previewTarget";
 import { ContentChip } from "./ContentChip";
 
 export interface TileContent {
@@ -28,7 +29,7 @@ export function ContentTiles({ kind, contents, fallbackUsage, rarityColor }: Con
         const color = content.rarityCode && rarityColor ? rarityColor(content.rarityCode) : undefined;
         return (
           <Grid key={content.extId} size={{ xs: 4, sm: 3, md: 2 }}>
-            <Stack alignItems="center" spacing={1} sx={{ p: 1, textAlign: "center" }}>
+            <Stack {...previewAttributes({ kind, extId: content.extId })} alignItems="center" spacing={1} sx={{ p: 1, textAlign: "center" }}>
               <ContentChip
                 target={{ kind, extId: content.extId }}
                 resolved={{ kind, extId: content.extId, resolvedKind: kind, name: content.name, iconMediaId }}

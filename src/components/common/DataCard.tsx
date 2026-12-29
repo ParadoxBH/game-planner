@@ -2,6 +2,8 @@ import { Box, useTheme } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
+import type { Reference } from "../../api/content";
+import { previewAttributes } from "../preview/previewTarget";
 import { LINK_OVERLAY_CONTAINER_SX, LinkOverlay } from "./LinkOverlay";
 
 interface DataCardProps {
@@ -12,13 +14,15 @@ interface DataCardProps {
   flex?: number | string;
   sx?: SxProps<Theme>;
   hoverable?: boolean;
+  /** Conteúdo de que o card trata, quando ele não é link: o resumo abre com o mouse em qualquer ponto dele. */
+  preview?: Reference | null;
 }
 
 /**
  * Standardized card for containing data elements.
  * Unifies the look of boxed information across the project.
  */
-export const DataCard = ({ children, onClick, to, flex, sx = {}, hoverable }: DataCardProps) => {
+export const DataCard = ({ children, onClick, to, flex, sx = {}, hoverable, preview }: DataCardProps) => {
   const theme = useTheme();
   const navigate = useNavigate();
   const { spacing: dtSpacing, borderRadius: dtRadius } = theme.designTokens;
@@ -28,6 +32,7 @@ export const DataCard = ({ children, onClick, to, flex, sx = {}, hoverable }: Da
 
   return (
     <Box
+      {...(preview ? previewAttributes(preview) : {})}
       onClick={action}
       sx={{
         flex,

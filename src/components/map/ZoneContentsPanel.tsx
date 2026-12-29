@@ -1,9 +1,10 @@
 import { useMemo } from "react";
-import { Box, Button, Chip, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import type { LocationDocument, MapMarker, SpawnRule } from "../../api/content";
 import { ContentIcon } from "../common/ContentIcon";
 import { zoneContents, type GroupKeyOf } from "./zoneOccupants";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 interface ZoneContentsPanelProps {
   location: LocationDocument;
@@ -69,7 +70,7 @@ export function ZoneContentsPanel({
                     .filter(Boolean)
                     .join(" · ");
                   return (
-                    <Tooltip key={`${occupant.kind}:${occupant.extId}`} title={detail} arrow>
+                    <PreviewTooltip key={`${occupant.kind}:${occupant.extId}`} target={occupant} note={detail} title={detail} arrow>
                       <Chip
                         size="small"
                         variant={byRule && points === 0 ? "outlined" : "filled"}
@@ -77,7 +78,7 @@ export function ZoneContentsPanel({
                         label={points > 1 ? `${label} ×${points}` : label}
                         onClick={() => onExpand(occupant.kind === "entity" ? "entity" : "item", occupant.extId)}
                       />
-                    </Tooltip>
+                    </PreviewTooltip>
                   );
                 })}
               </Stack>

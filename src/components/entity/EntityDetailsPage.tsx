@@ -33,6 +33,7 @@ import {
 import { ContentChip } from "../common/ContentChip";
 import { ContentReferences } from "../common/ContentLabel";
 import { DataCard } from "../common/DataCard";
+import { registeredTarget } from "../preview/previewTarget";
 import { DataChip } from "../common/DataChip";
 import { DetailField, ReferenceChips } from "../common/DetailField";
 import { DetainContainer } from "../common/DetainContainer";
@@ -299,7 +300,7 @@ export function EntityDetailsPage() {
             <Grid container spacing={1}>
               {entity.drops.map((drop, index) => (
                 <Grid size={{ xs: 12, sm: 6, md: 4 }} key={index}>
-                  <DataCard sx={{ p: 1.5, gap: 1.5 }}>
+                  <DataCard preview={registeredTarget(drop.target, references.find(drop.target))} sx={{ p: 1.5, gap: 1.5 }}>
                     <ContentChip target={drop.target} resolved={references.find(drop.target)} size="medium" />
                     <Stack sx={{ minWidth: 0 }}>
                       <Typography variant="body2" fontWeight={700} noWrap>

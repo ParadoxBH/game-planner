@@ -4,6 +4,7 @@ import type { ReferenceIndex } from "../../api/references";
 import { matchesConditions, type TimeOfDay, type WorldSample } from "../../domain/spawn/conditions";
 import { ContentIcon } from "../common/ContentIcon";
 import { LevelBadge } from "../common/LevelBadge";
+import { previewAttributes } from "../preview/previewTarget";
 import { SpawnConditionList } from "./SpawnConditions";
 import type { ZoneGroup, ZoneOccupant } from "./zoneOccupants";
 
@@ -80,6 +81,7 @@ export function ZoneOccupantPopup({ zoneName, group, categoryName, weather, time
               direction="row"
               spacing={1}
               alignItems="flex-start"
+              {...previewAttributes(occupant)}
               onClick={() => onExpand(occupant.kind === "entity" ? "entity" : "item", occupant.extId)}
               sx={{ cursor: "pointer", opacity: off ? 0.4 : 1, transition: "opacity 0.2s" }}
             >

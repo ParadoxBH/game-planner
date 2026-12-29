@@ -1,4 +1,4 @@
-import { Avatar, Box, Skeleton, Stack, Tooltip, Typography } from "@mui/material";
+import { Avatar, Box, Skeleton, Stack, Typography } from "@mui/material";
 import { ChevronRight } from "@mui/icons-material";
 import type { LocationDocument, MarkerOccupant } from "../../api/content";
 import { currentMedia, mediaUrl } from "../../api/references";
@@ -8,6 +8,7 @@ import { DataChip } from "../common/DataChip";
 import { locationImage } from "../location/locationLabels";
 import { typeLabel } from "./MapFilterDrawer";
 import { occupantKey, type LocationTypeGroup } from "./locationTree";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** Resumo de uma palavra só é código do jogo (Zone2_Tier3), não texto para ler. */
 const isCode = (text: string) => !/\s/.test(text.trim());
@@ -89,14 +90,14 @@ export function MapLocationCard({ location, to, inside, highlights = [], loading
         highlights.length > 0 && (
           <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mt: "auto" }}>
             {highlights.map((occupant) => (
-              <Tooltip key={occupantKey(occupant)} title={occupant.name ?? occupant.extId}>
+              <PreviewTooltip key={occupantKey(occupant)} target={occupant} title={occupant.name ?? occupant.extId}>
                 <Box
                   data-above-link=""
                   sx={{ width: 36, height: 36, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: "rgba(255,255,255,0.05)" }}
                 >
                   <ContentIcon mediaId={occupant.iconMediaId} kind={occupant.kind} alt={occupant.name ?? occupant.extId} size={30} />
                 </Box>
-              </Tooltip>
+              </PreviewTooltip>
             ))}
           </Stack>
         )

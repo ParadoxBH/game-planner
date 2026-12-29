@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Box, Button, CircularProgress, Divider, Paper, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, Divider, Paper, Stack, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import type { MapMarker, MarkerOccupant, Occupant, SpawnPointDocument } from "../../api/content";
 import { currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
@@ -10,6 +10,7 @@ import { ContentIcon } from "../common/ContentIcon";
 import { LevelBadge } from "../common/LevelBadge";
 import { OutputField } from "../common/OutputField";
 import { SpawnConditionList } from "./SpawnConditions";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 const RESPAWN_LABELS: Record<string, string> = { once: "Único", daily: "Diário", weekly: "Semanal" };
 
@@ -63,8 +64,17 @@ function OccupantTile({ occupant, amount, onExpand }: OccupantTileProps) {
     </Stack>
   );
 
+  const note = [
+    amount && `${amount}x`,
+    occupant.chance !== null && formatChance(occupant.chance),
+    occupant.level !== null && `nível ${occupant.level}`,
+    occupant.respawnDelayMinutes !== null && `respawn ${occupant.respawnDelayMinutes} min`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
   return (
-    <Tooltip title={tooltip} arrow>
+    <PreviewTooltip target={occupant} note={note} title={tooltip} arrow>
       <Stack
         alignItems="center"
         spacing={0.25}
@@ -101,7 +111,7 @@ function OccupantTile({ occupant, amount, onExpand }: OccupantTileProps) {
           </Typography>
         )}
       </Stack>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }
 

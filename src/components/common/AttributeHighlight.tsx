@@ -37,6 +37,8 @@ export function AttributeIconBadge({ attributes, attributeKey, definition }: Att
   return (
     <Tooltip title={attributeText(attributeKey, value, definition)}>
       <Box
+        // A dica do valor, e não o card do conteúdo em volta.
+        data-preview-off=""
         sx={{
           position: "absolute",
           bottom: 2,

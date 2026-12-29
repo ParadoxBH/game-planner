@@ -1,4 +1,4 @@
-import { Stack, Tooltip, Typography } from "@mui/material";
+import { Stack, Typography } from "@mui/material";
 import { ArrowForward } from "@mui/icons-material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import type { RecipeDocument, RecipeUnlock, Reference } from "../../api/content";
@@ -13,6 +13,7 @@ import { DataChip } from "../common/DataChip";
 import { isUpgrade } from "../item/itemLevels";
 import { UNLOCK_LABELS } from "./recipeLabels";
 import { stationEntries } from "./recipeStations";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 export function unlockLabel(unlock: RecipeUnlock, references: ReferenceIndex): string {
   const parts = [unlock.target ? references.name(unlock.target) : null, unlock.value].filter(Boolean);
@@ -112,7 +113,7 @@ export function ApiRecipeIcon({ recipe, references }: { recipe: RecipeDocument; 
   const output = recipe.outputs[0];
   const resolved = output ? references.find(output.target) : undefined;
   return (
-    <Tooltip title={`${recipeTitle(recipe, references)} (${recipe.extId})`}>
+    <PreviewTooltip target={{ kind: "recipe", extId: recipe.extId }} title={`${recipeTitle(recipe, references)} (${recipe.extId})`}>
       <Stack
         component={RouterLink}
         to={contentRoute(gameId, "recipe", recipe.extId)!}
@@ -122,6 +123,6 @@ export function ApiRecipeIcon({ recipe, references }: { recipe: RecipeDocument; 
       >
         <ContentIcon mediaId={resolved?.iconMediaId} kind={resolved?.resolvedKind ?? "recipe"} size={56} />
       </Stack>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }

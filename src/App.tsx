@@ -11,6 +11,7 @@ import { RoutesPage } from "./RoutesPage";
 import { theme } from "./theme/theme";
 import { EventFilterProvider } from "./context/EventFilterContext";
 import { queryClient } from "./api/queryClient";
+import { HoverPreview } from "./components/preview/HoverPreview";
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
           {/* basename = base do Vite: "/" em produção, "/game-planner/" no dev local. */}
           <BrowserRouter basename={import.meta.env.BASE_URL}>
             <RoutesPage />
+            <HoverPreview />
           </BrowserRouter>
         </EventFilterProvider>
       </ThemeProvider>

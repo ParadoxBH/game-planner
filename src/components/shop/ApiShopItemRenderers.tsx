@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Box, Card, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, Card, Stack, Typography } from "@mui/material";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import type { Rarity, ShopItem } from "../../api/content";
 import { contentRoute, type ReferenceIndex } from "../../api/references";
@@ -9,6 +9,7 @@ import { ContentIcon } from "../common/ContentIcon";
 import { ContentLabel } from "../common/ContentLabel";
 import { LINK_OVERLAY_CONTAINER_SX, LinkOverlay, PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { DataChip } from "../common/DataChip";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** O que os renderers de oferta precisam além dela. */
 export interface ShopItemView {
@@ -173,7 +174,11 @@ export function ApiShopItemIcon({ item, view }: { item: ShopItem; view: ShopItem
   ].filter(Boolean);
 
   return (
-    <Tooltip title={details.length ? `${name} (${details.join(" · ")})` : name}>
+    <PreviewTooltip
+      target={resolved?.resolvedKind ? { kind: resolved.resolvedKind, extId: item.target.extId } : null}
+      note={details.join(" · ")}
+      title={details.length ? `${name} (${details.join(" · ")})` : name}
+    >
       <Box
         {...(route ? { component: RouterLink, to: route } : {})}
         sx={{
@@ -198,6 +203,6 @@ export function ApiShopItemIcon({ item, view }: { item: ShopItem; view: ShopItem
           <DataChip label={formatAmount(item.price)} sx={{ position: "absolute", bottom: 2, left: "50%", transform: "translateX(-50%)" }} />
         )}
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }

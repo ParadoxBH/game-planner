@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { Box, Card, Stack, Tooltip, Typography } from "@mui/material";
+import { Box, Card, Stack, Typography } from "@mui/material";
 import { ChevronRight, Storefront } from "@mui/icons-material";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { MAX_PAGE_SIZE, type ShopDocument } from "../../api/content";
@@ -12,6 +12,7 @@ import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
 import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { PickSelector } from "../common/PickSelector";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** O que os renderers precisam além da loja. */
 export interface ShopListView {
@@ -134,7 +135,7 @@ export function shopListCells(shop: ShopDocument, view: ShopListView): ReactNode
 export function ApiShopIcon({ shop, view }: { shop: ShopDocument; view: ShopListView }) {
   const npc = npcName(shop, view.references);
   return (
-    <Tooltip title={`${shop.name}${npc ? ` · ${npc}` : ""} (${shop.extId})`}>
+    <PreviewTooltip target={{ kind: "shop", extId: shop.extId }} title={`${shop.name}${npc ? ` · ${npc}` : ""} (${shop.extId})`}>
       <Box
         component={RouterLink}
         to={shopRoute(view, shop)}
@@ -142,7 +143,7 @@ export function ApiShopIcon({ shop, view }: { shop: ShopDocument; view: ShopList
       >
         <ContentIcon mediaId={shopIconId(shop, view.references)} kind="shop" alt={shop.name} size={56} />
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }
 

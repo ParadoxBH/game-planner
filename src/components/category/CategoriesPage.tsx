@@ -22,6 +22,7 @@ import { StyledContainer } from "../common/StyledContainer";
 import { StyledDialog } from "../common/StyledDialog";
 import { ViewModeSelector } from "../common/ViewModeSelector";
 import { CategoryFormDialog } from "./CategoryFormDialog";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 export const APPLIES_TO_LABELS: Record<CategoryDocument["appliesTo"], string> = {
   item: "Itens",
@@ -164,7 +165,7 @@ function categoryListCells(category: CategoryDocument, gameId: string, actions: 
 
 function CategoryIconItem({ category, gameId }: { category: CategoryDocument; gameId: string }) {
   return (
-    <Tooltip title={`${category.name} (${category.extId})`}>
+    <PreviewTooltip target={{ kind: "category", extId: category.extId }} title={`${category.name} (${category.extId})`}>
       <Box
         component={RouterLink}
         to={categoryRoute(gameId, category)}
@@ -172,7 +173,7 @@ function CategoryIconItem({ category, gameId }: { category: CategoryDocument; ga
       >
         <ContentIcon mediaId={currentMedia(category.media, "icon")} kind="category" alt={category.name} size={56} />
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }
 

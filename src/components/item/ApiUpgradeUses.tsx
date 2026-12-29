@@ -1,4 +1,4 @@
-import { Box, Chip, Stack, Tooltip } from "@mui/material";
+import { Box, Chip, Stack } from "@mui/material";
 import { Link as RouterLink } from "react-router-dom";
 import type { RecipeDocument, Reference } from "../../api/content";
 import { contentRoute, sameTarget, type ReferenceIndex } from "../../api/references";
@@ -7,6 +7,7 @@ import { formatAmount } from "../../utils/format";
 import { ContentLabel } from "../common/ContentLabel";
 import { recipeTitle } from "../recipe/ApiRecipeCard";
 import { upgradeStep, wildcardUpgrade } from "./itemLevels";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 interface ApiUpgradeUsesProps {
   gameId: string;
@@ -68,7 +69,7 @@ export function ApiUpgradeUses({ gameId, target, recipes, references }: ApiUpgra
           </Box>
           <Stack direction="row" spacing={0.75} flexWrap="wrap" useFlexGap sx={{ flex: 1, minWidth: 0 }}>
             {use.levels.map(({ level, amount, recipe }) => (
-              <Tooltip key={recipe.extId} title={recipeTitle(recipe, references)}>
+              <PreviewTooltip key={recipe.extId} target={{ kind: "recipe", extId: recipe.extId }} title={recipeTitle(recipe, references)}>
                 <Chip
                   size="small"
                   variant="outlined"
@@ -77,7 +78,7 @@ export function ApiUpgradeUses({ gameId, target, recipes, references }: ApiUpgra
                   to={contentRoute(gameId, "recipe", recipe.extId) ?? ""}
                   label={`${level === null ? "nível +1" : `nível ${level}`} · ×${formatAmount(amount)}`}
                 />
-              </Tooltip>
+              </PreviewTooltip>
             ))}
           </Stack>
         </Stack>

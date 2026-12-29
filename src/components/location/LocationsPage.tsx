@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
-import { CircularProgress, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
+import { CircularProgress, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { ApiError } from "../../api/ApiError";
 import { MAX_PAGE_SIZE, type LocationDocument } from "../../api/content";
 import type { FilterValue, FilterValues } from "../../api/query";
@@ -19,6 +19,7 @@ import { StyledContainer } from "../common/StyledContainer";
 import { ViewModeSelector } from "../common/ViewModeSelector";
 import { LocationCard } from "./LocationCard";
 import { locationImage, locationTypeLabel } from "./locationLabels";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** Lista de estruturas e demais locais, lida da API. O tipo fica no caminho e nas abas; a busca e o resto, no QueryBuilder. */
 export function LocationsPage() {
@@ -148,7 +149,10 @@ export function LocationsPage() {
             parentName(location) ?? "",
           ]}
           renderIconItem={(location) => (
-            <Tooltip title={[location.name ?? location.extId, parentName(location)].filter(Boolean).join(" · ")}>
+            <PreviewTooltip
+              target={{ kind: "location", extId: location.extId }}
+              title={[location.name ?? location.extId, parentName(location)].filter(Boolean).join(" · ")}
+            >
               <Stack
                 component={RouterLink}
                 to={contentRoute(gameId, "location", location.extId) ?? ""}
@@ -180,7 +184,7 @@ export function LocationsPage() {
                   {location.name ?? location.extId}
                 </Typography>
               </Stack>
-            </Tooltip>
+            </PreviewTooltip>
           )}
         />
       )}

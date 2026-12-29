@@ -29,6 +29,7 @@ import DashboardIcon from "@mui/icons-material/Dashboard";
 import { useTheme } from "@mui/material/styles";
 import {
   divIcon,
+  type CircleMarker as LeafletCircleMarker,
   type LatLngBoundsExpression,
   type Layer,
   type LeafletMouseEvent,
@@ -65,6 +66,8 @@ import {
   type ShortcutDocument,
   type SpawnPointDocument,
 } from "../../api/content";
+import { formatChance } from "../../utils/format";
+import { previewAttributes } from "../preview/previewTarget";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
 import { useContentDocument, useContentList, useGame, useListing, useMapLayouts, useMapLocations, useMapMarkers, useSpawnRules } from "../../api/useContent";
 import { flattenNodes, layoutAttributeKeys, placeOccupant, resolveLayout } from "../../domain/mapLayout/layout";
@@ -341,6 +344,23 @@ interface KnownFilters {
   locationCategories: Set<string>;
   categories: Set<string>;
   entities: Set<string>;
+}
+
+const escapeHtml = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+/** O marcador com o card de resumo do primeiro ocupante; os demais entram como contagem. O clique segue abrindo o popup. */
+function withPreview(html: string, occupants: MapMarker["occupants"], place: string, name?: string | null): string {
+  const [first] = occupants;
+  if (!first) return html;
+  const others = occupants.length - 1;
+  const note = [
+    name,
+    first.chance !== null && formatChance(first.chance),
+    first.level !== null && `nível ${first.level}`,
+    others > 0 && `e mais ${others} ${place}`,
+  ].filter(Boolean);
+  const attributes = Object.entries(previewAttributes({ kind: first.kind, extId: first.extId }, note.join(" · ")));
+  return attributes.length > 0 ? `<div ${attributes.map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(" ")}>${html}</div>` : html;
 }
 
 interface StableMarkerProps {
@@ -882,6 +902,10 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
       if (!layer) return;
       pickables.current.set(key, { ...entry, layer });
       if (entry.areas) layer.on("add", scheduleReorder);
+      // Local que é um ponto tem o card de resumo; a zona não, porque cobre o mapa e ele ficaria sempre aberto.
+      if (entry.kind === "location" && !entry.areas) {
+        layer.on("add", () => (layer as LeafletCircleMarker).getElement()?.setAttribute("data-preview", key));
+      }
       return () => {
         layer.off("add", scheduleReorder);
         if (pickables.current.get(key)?.layer === layer) pickables.current.delete(key);
@@ -955,7 +979,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               size: 0,
               radius: size / 2 + 4,
             })}
-            iconHtml={markerIconHtml(iconId ? mediaUrl(iconId) : null, style, size, "custom-entity-icon")}
+            iconHtml={withPreview(markerIconHtml(iconId ? mediaUrl(iconId) : null, style, size, "custom-entity-icon"), marker.occupants, "neste ponto", marker.name)}
           >
             <Popup>
               <MapSpawnPopup
@@ -1089,7 +1113,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
                   className={`location-label place-label${selected ? " place-label-selected" : ""}`}
                   pane="locationLabels"
                 >
-                  {name}
+                  <span {...previewAttributes({ kind: "location", extId: location.extId })}>{name}</span>
                 </Tooltip>
               </CircleMarker>
             );
@@ -1266,7 +1290,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               size={ZONE_MARKER_SIZE}
               className="custom-entity-icon"
               interactive={!activeTool}
-              iconHtml={html}
+              iconHtml={withPreview(html, group.occupants.map((entry) => entry.occupant), `em ${zoneName}`)}
             >
               <Popup>
                 <ZoneOccupantPopup

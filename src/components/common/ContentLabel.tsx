@@ -3,6 +3,7 @@ import type { SxProps, Theme } from "@mui/material";
 import type { ReactNode } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import { contentRoute } from "../../api/references";
+import { previewAttributes } from "../preview/previewTarget";
 import { ContentChip, type ContentChipProps } from "./ContentChip";
 import { PLAIN_LINK_SX } from "./LinkOverlay";
 
@@ -57,7 +58,7 @@ export function ContentLabel({
 
   return (
     <Box
-      {...(route ? { component: RouterLink, to: route } : {})}
+      {...(route ? { component: RouterLink, to: route } : registered ? previewAttributes({ kind, extId: target.extId }) : {})}
       onClick={
         clickable
           ? (event: React.MouseEvent) => {

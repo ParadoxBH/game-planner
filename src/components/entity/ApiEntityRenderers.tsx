@@ -11,6 +11,7 @@ import { ContentLabel } from "../common/ContentLabel";
 import { DataChip } from "../common/DataChip";
 import { PLAIN_LINK_SX } from "../common/LinkOverlay";
 import { LevelBadge } from "../common/LevelBadge";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** O que os renderers precisam além da entidade. */
 export interface EntityListView {
@@ -216,7 +217,7 @@ export function entityListCells(entity: EntityDocument, view: EntityListView): R
 
 export function ApiEntityIcon({ entity, view }: { entity: EntityDocument; view: EntityListView }) {
   return (
-    <Tooltip title={`${entity.name} (${entity.extId})`}>
+    <PreviewTooltip target={{ kind: "entity", extId: entity.extId }} title={`${entity.name} (${entity.extId})`}>
       <Box
         component={RouterLink}
         to={entityRoute(view, entity)}
@@ -230,6 +231,6 @@ export function ApiEntityIcon({ entity, view }: { entity: EntityDocument; view: 
           definition={view.highlightAttribute ? view.attributes?.get(view.highlightAttribute) : undefined}
         />
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }

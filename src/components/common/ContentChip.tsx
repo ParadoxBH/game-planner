@@ -1,10 +1,11 @@
-import { Box, Paper, Tooltip, Typography } from "@mui/material";
+import { Box, Paper, Typography } from "@mui/material";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import type { LevelOperator, Reference, ResolvedReference } from "../../api/content";
 import { contentRoute } from "../../api/references";
 import { formatChance, formatLevelRequirement, formatRange } from "../../utils/format";
 import { ContentIcon } from "./ContentIcon";
 import { LevelBadge } from "./LevelBadge";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 const SIZES = {
   small: { box: 32, icon: 22, badge: 16, fontSize: "0.6rem" },
@@ -74,7 +75,7 @@ export function ContentChip({
   const title = details.length ? `${name} (${details.join(" · ")})` : name;
 
   return (
-    <Tooltip title={title} arrow>
+    <PreviewTooltip target={registered ? { kind, extId: target.extId } : null} note={details.join(" · ")} title={title} arrow>
       {/* Com rota, é um link de verdade: botão do meio, Ctrl+clique e "abrir em nova aba" funcionam. O clique não
           sobe para o card em volta, que costuma ter o próprio onClick. */}
       <Box
@@ -139,6 +140,6 @@ export function ContentChip({
           </Box>
         )}
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }

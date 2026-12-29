@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
-import { Box, Button, Grid, Paper, Stack, Tab, Tabs, Tooltip, Typography } from "@mui/material";
+import { Box, Button, Grid, Paper, Stack, Tab, Tabs, Typography } from "@mui/material";
 import { Inventory2, Redeem } from "@mui/icons-material";
 import { contentRoute, type ReferenceIndex } from "../../api/references";
 import { usePlatform } from "../../hooks/usePlatform";
@@ -17,6 +17,7 @@ import { respawnLabel } from "../map/MapSpawnPopup";
 import { SpawnConditionList } from "../map/SpawnConditions";
 import type { ContentTab, LocationTabsState } from "./locationTabs";
 import type { LocationContentEntry } from "./occurrences";
+import { PreviewTooltip } from "../preview/PreviewTooltip";
 
 /** No celular a página toda rola: quantos conteúdos de cada seção aparecem antes do "Mostrar todos". */
 const INITIAL_ENTRIES = 24;
@@ -36,7 +37,11 @@ function EntryIcon({ entry, references }: { entry: LocationContentEntry; referen
   const amount = amountText(entry);
   const details = [entryCaption(entry), entry.count > 1 && `${entry.count} pontos`, !resolved?.resolvedKind && "não cadastrado"].filter(Boolean);
   return (
-    <Tooltip title={details.length > 0 ? `${name} (${details.join(" · ")})` : name}>
+    <PreviewTooltip
+      target={resolved?.resolvedKind ? { kind, extId: entry.target.extId } : null}
+      note={details.join(" · ")}
+      title={details.length > 0 ? `${name} (${details.join(" · ")})` : name}
+    >
       <Box
         {...(route ? { component: RouterLink, to: route } : {})}
         sx={{
@@ -61,7 +66,7 @@ function EntryIcon({ entry, references }: { entry: LocationContentEntry; referen
           </Typography>
         )}
       </Box>
-    </Tooltip>
+    </PreviewTooltip>
   );
 }
 
