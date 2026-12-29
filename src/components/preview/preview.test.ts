@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AttributeDefinition, Details } from "../../api/content";
 import { contentRoute } from "../../api/references";
 import { previewModel } from "./previewModel";
-import { cardPosition, pathInApp, previewAttributes, targetOfAttribute, targetOfPath, type PreviewKind } from "./previewTarget";
+import { cardPosition, pathInApp, previewAttributes, previewOf, targetOfAttribute, targetOfPath, type PreviewKind } from "./previewTarget";
 
 describe("alvo do card", () => {
   it("reconhece as telas que contentRoute monta", () => {
@@ -102,5 +102,29 @@ describe("resumo", () => {
       ["a", "50%"],
       ["b", "20%"],
     ]);
+  });
+});
+
+describe("elemento sob o cursor", () => {
+  const origin = "https://site";
+  const here = { origin, pathname: "/game/valheim/items/view/SwordIron" };
+  const link = (path: string, attributes: Record<string, string> = {}) => {
+    const element = {
+      href: origin + path,
+      closest: (selector: string): unknown => (selector === "header" ? null : element),
+      hasAttribute: (name: string) => name in attributes,
+      getAttribute: (name: string) => attributes[name] ?? null,
+    };
+    return element as unknown as Element;
+  };
+
+  it("mostra o conteúdo citado na própria tela, como o resultado da receita", () => {
+    const chip = link(here.pathname, previewAttributes({ kind: "item", extId: "SwordIron" }, "1x"));
+    expect(previewOf(chip, here, "/")).toMatchObject({ kind: "item", extId: "SwordIron", note: "1x" });
+  });
+
+  it("não mostra em link comum para a própria tela", () => {
+    expect(previewOf(link(here.pathname), here, "/")).toBeNull();
+    expect(previewOf(link("/game/valheim/items/view/Wood"), here, "/")).toMatchObject({ extId: "Wood" });
   });
 });

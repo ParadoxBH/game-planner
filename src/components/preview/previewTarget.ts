@@ -105,7 +105,9 @@ export function previewOf(element: Element, location: Pick<Location, "origin" | 
     target = url.origin === location.origin ? targetOfPath(pathInApp(url.pathname, base)) : null;
   }
   if (!target) return null;
-  const open = targetOfPath(here);
+  // Link para a própria tela (abas, por exemplo) não tem o que resumir; já o conteúdo citado nela, como o resultado
+  // da receita na tela do item, tem.
+  const open = marked === null ? targetOfPath(here) : null;
   if (open && open.kind === target.kind && open.extId === target.extId) return null;
   return { ...target, note: anchor.getAttribute("data-preview-note"), anchor };
 }
