@@ -166,7 +166,7 @@ export function EntityDetailsPage() {
                 <DetailField label="Descrição">
                   {entity.summary && <Typography variant="body2">{entity.summary}</Typography>}
                   {entity.description && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-line" }}>
                       {entity.description}
                     </Typography>
                   )}
