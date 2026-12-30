@@ -244,7 +244,8 @@ public class ReferenceService {
             index++;
         }
         return jdbc.sql("""
-                SELECT DISTINCT r.target_kind, r.target_ext_id, c.kind AS resolved_kind, c.name, c.icon_media_id
+                SELECT DISTINCT r.target_kind, r.target_ext_id, c.kind AS resolved_kind, c.name, c.icon_media_id,
+                       coalesce(i.level, e.level) AS level, coalesce(i.rarity_code, e.rarity_code) AS rarity_code
                 FROM content_reference r
                 JOIN (VALUES %s) AS s(kind, ext_id) ON r.source_kind = s.kind AND r.source_ext_id = s.ext_id
                 LEFT JOIN LATERAL (
@@ -253,12 +254,15 @@ public class ReferenceService {
                       AND (r.target_kind IS NULL OR x.kind = r.target_kind)
                     ORDER BY x.kind
                     LIMIT 1) c ON true
+                LEFT JOIN item i ON c.kind = 'item' AND i.game_id = r.game_id AND i.ext_id = r.target_ext_id
+                LEFT JOIN entity e ON c.kind = 'entity' AND e.game_id = r.game_id AND e.ext_id = r.target_ext_id
                 WHERE r.game_id = :game
                 ORDER BY r.target_kind NULLS FIRST, r.target_ext_id
                 """.formatted(values))
                 .params(params)
                 .query((rs, rowNum) -> new ResolvedReference(rs.getString("target_kind"), rs.getString("target_ext_id"),
-                        rs.getString("resolved_kind"), rs.getString("name"), rs.getString("icon_media_id")))
+                        rs.getString("resolved_kind"), rs.getString("name"), rs.getString("icon_media_id"),
+                        (Integer) rs.getObject("level"), rs.getString("rarity_code")))
                 .list();
     }
 

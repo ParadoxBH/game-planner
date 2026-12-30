@@ -90,6 +90,31 @@ class CollectionsCodesApiIntegrationTest extends ContentApiTest {
     }
 
     @Test
+    void collectionDetailsBringsLevelAndRarityOfTheMembers() throws Exception {
+        send(post(COLLECTIONS, game), "editor", json("{ 'extId': 'flower', 'name': 'Equipamentos' }"))
+                .andExpect(status().isCreated());
+        send(post("/api/v1/games/{game}/items", game), "editor",
+                json("{ 'extId': 'elmo', 'name': 'Elmo', 'level': 12, 'rarityCode': 'epic' }"))
+                .andExpect(status().isCreated());
+        send(post("/api/v1/games/{game}/entities", game), "editor",
+                json("{ 'extId': 'lobo', 'name': 'Lobo', 'level': 7, 'rarityCode': 'rare' }"))
+                .andExpect(status().isCreated());
+        send(post("/api/v1/games/{game}/items", game), "editor", json("{ 'extId': 'pano', 'name': 'Pano' }"))
+                .andExpect(status().isCreated());
+        group("pecas", "Peças", "'members': [ { 'kind': 'item', 'extId': 'elmo' }, { 'kind': 'entity', 'extId': 'lobo' },"
+                + " { 'kind': 'item', 'extId': 'pano' } ]");
+
+        mvc.perform(get(COLLECTIONS + "/{id}/details", game, "flower"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.references[?(@.extId == 'elmo')].level", contains(12)))
+                .andExpect(jsonPath("$.references[?(@.extId == 'elmo')].rarityCode", contains("epic")))
+                .andExpect(jsonPath("$.references[?(@.extId == 'lobo')].level", contains(7)))
+                .andExpect(jsonPath("$.references[?(@.extId == 'lobo')].rarityCode", contains("rare")))
+                .andExpect(jsonPath("$.references[?(@.extId == 'pano')].name", contains("Pano")))
+                .andExpect(jsonPath("$.references[?(@.extId == 'pano')].level").isEmpty());
+    }
+
+    @Test
     void codeIsItsOwnIdAndActiveMeansNotExpired() throws Exception {
         code("SPRINGFEST2026", "'addedOn': '2026-02-01', 'expiresOn': '2999-12-31'");
         code("happy2026", "'addedOn': '2020-01-01', 'expiresOn': '2020-01-10'");

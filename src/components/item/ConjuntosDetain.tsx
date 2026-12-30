@@ -33,7 +33,7 @@ import {
 import { ApiError } from "../../api/ApiError";
 import type { CollectionDocument, CollectionGroupDocument, CollectionRelated, Reference } from "../../api/content";
 import { contentRoute, currentMedia, ReferenceIndex } from "../../api/references";
-import { useContentDetails, useContentWrites } from "../../api/useContent";
+import { useContentDetails, useContentWrites, useRarities } from "../../api/useContent";
 import type { FilterValue, FilterValues, ListingSchema } from "../../api/query";
 import { useEventFilter } from "../../context/EventFilterContext";
 import {
@@ -106,14 +106,17 @@ interface MemberGridProps {
   onToggle: (extId: string) => void;
 }
 
-/** Membros do grupo: ícone e nome com link (dá para abrir em nova aba) e a marcação de obtido. */
+/** Membros do grupo: ícone com nível e cor da raridade, nome com link (dá para abrir em nova aba) e a marcação de obtido. */
 function MemberGrid({ members, references, collected, onToggle }: MemberGridProps) {
   const { gameId = "" } = useParams<{ gameId: string }>();
+  const rarities = useRarities(gameId);
+  const rarityColors = useMemo(() => new Map((rarities.data ?? []).map((rarity) => [rarity.code, rarity.color])), [rarities.data]);
   return (
     <Grid container spacing={1}>
       {members.map((member) => {
         const checked = collected.has(member.extId);
         const resolved = references.find(member);
+        const color = resolved?.rarityCode ? rarityColors.get(resolved.rarityCode) : undefined;
         const route = resolved?.resolvedKind ? contentRoute(gameId, resolved.resolvedKind, member.extId) : null;
         return (
           <Grid size={{ xs: 6, sm: 4, md: 3, lg: 2 }} key={`${member.kind ?? ""}:${member.extId}`}>
@@ -128,15 +131,16 @@ function MemberGrid({ members, references, collected, onToggle }: MemberGridProp
                   alignItems: "center",
                   gap: 1,
                   textAlign: "center",
-                  backgroundColor: checked ? (theme) => alpha(theme.palette.success.light, 0.1) : undefined,
+                  borderColor: color ?? "divider",
+                  backgroundColor: checked ? (theme) => alpha(theme.palette.success.light, 0.1) : color ? alpha(color, 0.07) : undefined,
                 }}
               >
-                <ContentChip target={member} resolved={resolved} size="large" />
+                <ContentChip target={member} resolved={resolved} level={resolved?.level} rarityColor={color} size="large" />
                 <Typography
                   variant="caption"
                   fontWeight={700}
                   {...(route ? { component: Link, to: route } : {})}
-                  sx={{ lineHeight: 1.2, color: "inherit", textDecoration: "none", "&:hover": route ? { color: "primary.main" } : undefined }}
+                  sx={{ lineHeight: 1.2, color: color ?? "inherit", textDecoration: "none", "&:hover": route ? { color: "primary.main" } : undefined }}
                 >
                   {references.name(member)}
                 </Typography>

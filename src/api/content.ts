@@ -45,6 +45,9 @@ export interface ResolvedReference {
   resolvedKind: string | null;
   name: string | null;
   iconMediaId: string | null;
+  /** Nível e raridade do item ou entidade, nas referências de detalhe e de listagem. */
+  level?: number | null;
+  rarityCode?: string | null;
 }
 
 export interface ContentPage<T> {
