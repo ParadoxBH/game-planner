@@ -4,7 +4,6 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,11 +63,20 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                                  List<String> categories, Integer respawnDelayMinutes, Integer level,
                                  Integer contentLevel, String rarityCode, List<String> events,
                                  Map<String, Object> attributes) {
+    }
 
-        MarkerOccupant withAttributes(Map<String, Object> values) {
-            return new MarkerOccupant(kind, extId, name, iconMediaId, chance, categories, respawnDelayMinutes, level,
-                    contentLevel, rarityCode, events, values);
-        }
+    /** O que um ocupante aponta: tipo (nulo casa com qualquer um) e código. */
+    private record TargetKey(String kind, String extId) {
+    }
+
+    /**
+     * O conteúdo apontado, resolvido uma vez para todos os pontos em que ele aparece. {@code contentKind} é nulo
+     * quando não há item nem entidade com o código.
+     */
+    private record Target(String name, String iconMediaId, List<String> categories, Integer respawnDelayMinutes,
+                          String contentKind, Integer level, String rarityCode, List<String> events) {
+
+        static final Target UNKNOWN = new Target(null, null, List.of(), null, null, null, null, List.of());
     }
 
     /** {@code truncated} diz se ficou ponto de fora por causa do limite. */
@@ -276,68 +284,37 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
         if (rows.isEmpty()) {
             return new Markers(List.of(), total, false);
         }
-        List<String> ids = rows.stream().map(row -> Rows.string(row, "ext_id")).toList();
 
+        // Vetor, e não IN (...): um mapa cheio passa de milhares de pontos, e cada um viraria um parâmetro.
+        String[] ids = rows.stream().map(row -> Rows.string(row, "ext_id")).toArray(String[]::new);
+
+        Map<TargetKey, Target> targets = targets(gameId, ids);
+        Map<TargetKey, Map<String, Object>> attributes = attributes(gameId, targets, attributeKeys);
         Map<String, List<MarkerOccupant>> occupants = new HashMap<>();
-        // Tipo do conteúdo de cada ocupante (item/entidade), para buscar os atributos do lado certo.
-        Map<MarkerOccupant, String> contentKinds = new IdentityHashMap<>();
         jdbc.sql("""
-                SELECT o.spawn_ext_id, o.target_kind, o.target_ext_id, o.chance, o.level, r.name, r.icon_media_id,
-                       ARRAY(SELECT cc.category_ext_id FROM content_category cc
-                             LEFT JOIN category k ON k.game_id = cc.game_id AND k.ext_id = cc.category_ext_id
-                             WHERE cc.game_id = o.game_id AND cc.ext_id = o.target_ext_id
-                               AND (o.target_kind IS NULL OR cc.kind = o.target_kind)
-                             GROUP BY cc.category_ext_id
-                             ORDER BY bool_or(coalesce(k.is_primary, false)) DESC, cc.category_ext_id) AS categories,
-                       (SELECT e.respawn_delay_minutes FROM entity e
-                         WHERE e.game_id = o.game_id AND e.ext_id = o.target_ext_id
-                           AND (o.target_kind IS NULL OR o.target_kind = 'entity')) AS respawn_delay_minutes,
-                       d.kind AS content_kind, d.level AS content_level, d.rarity_code,
-                       ARRAY(SELECT ce.event_ext_id FROM content_event ce
-                             WHERE ce.game_id = o.game_id AND ce.ext_id = o.target_ext_id AND ce.kind = d.kind
-                             ORDER BY ce.event_ext_id) AS content_events
-                FROM spawn_occupant o
-                LEFT JOIN LATERAL (
-                    SELECT x.kind, x.level, x.rarity_code FROM (
-                        SELECT 'item' AS kind, i.level, i.rarity_code FROM item i
-                        WHERE i.game_id = o.game_id AND i.ext_id = o.target_ext_id
-                          AND (o.target_kind IS NULL OR o.target_kind = 'item')
-                        UNION ALL
-                        SELECT 'entity' AS kind, e.level, e.rarity_code FROM entity e
-                        WHERE e.game_id = o.game_id AND e.ext_id = o.target_ext_id
-                          AND (o.target_kind IS NULL OR o.target_kind = 'entity')) x
-                    ORDER BY x.kind
-                    LIMIT 1) d ON true
-                LEFT JOIN LATERAL (
-                    SELECT c.name, c.icon_media_id FROM content_ref c
-                    WHERE c.game_id = o.game_id AND c.ext_id = o.target_ext_id
-                      AND (o.target_kind IS NULL OR c.kind = o.target_kind)
-                    ORDER BY c.kind
-                    LIMIT 1) r ON true
-                WHERE o.game_id = :game AND o.spawn_ext_id IN (:ids)
-                ORDER BY o.spawn_ext_id, o.ordinal
+                SELECT spawn_ext_id, target_kind, target_ext_id, chance, level
+                FROM spawn_occupant
+                WHERE game_id = :game AND spawn_ext_id = ANY(:ids)
+                ORDER BY spawn_ext_id, ordinal
                 """)
                 .param("game", gameId).param("ids", ids)
                 .query(rs -> {
-                    MarkerOccupant occupant = new MarkerOccupant(rs.getString("target_kind"),
-                            rs.getString("target_ext_id"), rs.getString("name"), rs.getString("icon_media_id"),
-                            rs.getBigDecimal("chance"), List.of((String[]) rs.getArray("categories").getArray()),
-                            (Integer) rs.getObject("respawn_delay_minutes"), (Integer) rs.getObject("level"),
-                            (Integer) rs.getObject("content_level"), rs.getString("rarity_code"),
-                            List.of((String[]) rs.getArray("content_events").getArray()), Map.of());
-                    occupants.computeIfAbsent(rs.getString("spawn_ext_id"), key -> new ArrayList<>()).add(occupant);
-                    if (rs.getString("content_kind") != null) {
-                        contentKinds.put(occupant, rs.getString("content_kind"));
-                    }
+                    TargetKey key = new TargetKey(rs.getString("target_kind"), rs.getString("target_ext_id"));
+                    // Ocupante gravado entre as duas consultas: sai só com o código, como o que não está cadastrado.
+                    Target target = targets.getOrDefault(key, Target.UNKNOWN);
+                    occupants.computeIfAbsent(rs.getString("spawn_ext_id"), id -> new ArrayList<>())
+                            .add(new MarkerOccupant(key.kind(), key.extId(), target.name(), target.iconMediaId(),
+                                    rs.getBigDecimal("chance"), target.categories(), target.respawnDelayMinutes(),
+                                    (Integer) rs.getObject("level"), target.level(), target.rarityCode(),
+                                    target.events(), attributes.getOrDefault(key, Map.of())));
                 });
-        withAttributes(gameId, occupants, contentKinds, attributeKeys);
 
         Map<String, List<SpawnCondition>> conditions = new HashMap<>();
         if (withConditions) {
             jdbc.sql("""
                     SELECT spawn_ext_id, type, value, target_kind, target_ext_id, min_value, max_value, negated
                     FROM spawn_condition
-                    WHERE game_id = :game AND spawn_ext_id IN (:ids)
+                    WHERE game_id = :game AND spawn_ext_id = ANY(:ids)
                     ORDER BY spawn_ext_id, ordinal
                     """)
                     .param("game", gameId).param("ids", ids)
@@ -355,7 +332,7 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
         Map<String, List<String>> events = new HashMap<>();
         jdbc.sql("""
                 SELECT ext_id, event_ext_id FROM content_event
-                WHERE game_id = :game AND kind = :kind AND ext_id IN (:ids)
+                WHERE game_id = :game AND kind = :kind AND ext_id = ANY(:ids)
                 ORDER BY ext_id, event_ext_id
                 """)
                 .param("game", gameId).param("kind", kind().code()).param("ids", ids)
@@ -437,22 +414,78 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                 Rows.decimal(row, "max_value"), Rows.bool(row, "negated"));
     }
 
-    /** Preenche {@code attributes} dos ocupantes só com as chaves pedidas, numa query para todos. */
-    private void withAttributes(String gameId, Map<String, List<MarkerOccupant>> occupants,
-                                Map<MarkerOccupant, String> contentKinds, List<String> keys) {
+    /**
+     * Nome, ícone, categorias e o resto do que os ocupantes destes pontos apontam. O mesmo conteúdo se repete em
+     * centenas de pontos: resolvido uma vez por conteúdo, e não por ocupante, que era quase todo o tempo da consulta.
+     */
+    private Map<TargetKey, Target> targets(String gameId, String[] spawnIds) {
+        Map<TargetKey, Target> targets = new HashMap<>();
+        jdbc.sql("""
+                WITH o AS MATERIALIZED (
+                    SELECT DISTINCT target_kind, target_ext_id FROM spawn_occupant
+                    WHERE game_id = :game AND spawn_ext_id = ANY(:ids))
+                SELECT o.target_kind, o.target_ext_id, r.name, r.icon_media_id,
+                       ARRAY(SELECT cc.category_ext_id FROM content_category cc
+                             LEFT JOIN category k ON k.game_id = cc.game_id AND k.ext_id = cc.category_ext_id
+                             WHERE cc.game_id = :game AND cc.ext_id = o.target_ext_id
+                               AND (o.target_kind IS NULL OR cc.kind = o.target_kind)
+                             GROUP BY cc.category_ext_id
+                             ORDER BY bool_or(coalesce(k.is_primary, false)) DESC, cc.category_ext_id) AS categories,
+                       (SELECT e.respawn_delay_minutes FROM entity e
+                         WHERE e.game_id = :game AND e.ext_id = o.target_ext_id
+                           AND (o.target_kind IS NULL OR o.target_kind = 'entity')) AS respawn_delay_minutes,
+                       d.kind AS content_kind, d.level AS content_level, d.rarity_code,
+                       ARRAY(SELECT ce.event_ext_id FROM content_event ce
+                             WHERE ce.game_id = :game AND ce.ext_id = o.target_ext_id AND ce.kind = d.kind
+                             ORDER BY ce.event_ext_id) AS content_events
+                FROM o
+                LEFT JOIN LATERAL (
+                    SELECT x.kind, x.level, x.rarity_code FROM (
+                        SELECT 'item' AS kind, i.level, i.rarity_code FROM item i
+                        WHERE i.game_id = :game AND i.ext_id = o.target_ext_id
+                          AND (o.target_kind IS NULL OR o.target_kind = 'item')
+                        UNION ALL
+                        SELECT 'entity' AS kind, e.level, e.rarity_code FROM entity e
+                        WHERE e.game_id = :game AND e.ext_id = o.target_ext_id
+                          AND (o.target_kind IS NULL OR o.target_kind = 'entity')) x
+                    ORDER BY x.kind
+                    LIMIT 1) d ON true
+                LEFT JOIN LATERAL (
+                    SELECT c.name, c.icon_media_id FROM content_ref c
+                    WHERE c.game_id = :game AND c.ext_id = o.target_ext_id
+                      AND (o.target_kind IS NULL OR c.kind = o.target_kind)
+                    ORDER BY c.kind
+                    LIMIT 1) r ON true
+                """)
+                .param("game", gameId).param("ids", spawnIds)
+                .query(rs -> {
+                    targets.put(new TargetKey(rs.getString("target_kind"), rs.getString("target_ext_id")),
+                            new Target(rs.getString("name"), rs.getString("icon_media_id"),
+                                    List.of((String[]) rs.getArray("categories").getArray()),
+                                    (Integer) rs.getObject("respawn_delay_minutes"), rs.getString("content_kind"),
+                                    (Integer) rs.getObject("content_level"), rs.getString("rarity_code"),
+                                    List.of((String[]) rs.getArray("content_events").getArray())));
+                });
+        return targets;
+    }
+
+    /** Os atributos pedidos de cada conteúdo, do lado certo (item ou entidade), numa query para todos. */
+    private Map<TargetKey, Map<String, Object>> attributes(String gameId, Map<TargetKey, Target> targets,
+                                                           List<String> keys) {
         List<String> wanted = keys == null ? List.of()
                 : keys.stream().filter(Objects::nonNull).map(String::strip).filter(key -> !key.isEmpty()).distinct()
                         .limit(20).toList();
-        List<String> targets = contentKinds.keySet().stream().map(MarkerOccupant::extId).distinct().toList();
-        if (wanted.isEmpty() || targets.isEmpty()) {
-            return;
+        List<String> ids = targets.entrySet().stream().filter(entry -> entry.getValue().contentKind() != null)
+                .map(entry -> entry.getKey().extId()).distinct().toList();
+        if (wanted.isEmpty() || ids.isEmpty()) {
+            return Map.of();
         }
-        Map<String, Map<String, Object>> values = new HashMap<>();
+        Map<TargetKey, Map<String, Object>> values = new HashMap<>();
         jdbc.sql("""
                 SELECT kind, ext_id, key, value_num, value_text, value_bool FROM content_attribute
-                WHERE game_id = :game AND key IN (:keys) AND ext_id IN (:ids) AND kind IN ('item', 'entity')
+                WHERE game_id = :game AND key IN (:keys) AND ext_id = ANY(:ids) AND kind IN ('item', 'entity')
                 """)
-                .param("game", gameId).param("keys", wanted).param("ids", targets)
+                .param("game", gameId).param("keys", wanted).param("ids", ids.toArray(String[]::new))
                 .query(rs -> {
                     Object value = rs.getBigDecimal("value_num");
                     if (value == null) {
@@ -461,16 +494,16 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                     if (value == null) {
                         value = rs.getObject("value_bool");
                     }
-                    values.computeIfAbsent(rs.getString("kind") + ":" + rs.getString("ext_id"), k -> new HashMap<>())
-                            .put(rs.getString("key"), value);
+                    values.computeIfAbsent(new TargetKey(rs.getString("kind"), rs.getString("ext_id")),
+                            key -> new HashMap<>()).put(rs.getString("key"), value);
                 });
-        if (values.isEmpty()) {
-            return;
-        }
-        occupants.replaceAll((spawn, list) -> list.stream().map(occupant -> {
-            String kind = contentKinds.get(occupant);
-            Map<String, Object> own = kind == null ? null : values.get(kind + ":" + occupant.extId());
-            return own == null ? occupant : occupant.withAttributes(own);
-        }).toList());
+        Map<TargetKey, Map<String, Object>> byTarget = new HashMap<>();
+        targets.forEach((key, target) -> {
+            Map<String, Object> own = values.get(new TargetKey(target.contentKind(), key.extId()));
+            if (own != null) {
+                byTarget.put(key, own);
+            }
+        });
+        return byTarget;
     }
 }
