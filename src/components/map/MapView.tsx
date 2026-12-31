@@ -28,7 +28,6 @@ import MapIcon from "@mui/icons-material/Map";
 import DashboardIcon from "@mui/icons-material/Dashboard";
 import { useTheme } from "@mui/material/styles";
 import {
-  divIcon,
   type CircleMarker as LeafletCircleMarker,
   type LatLngBoundsExpression,
   type Layer,
@@ -40,7 +39,6 @@ import {
   CircleMarker,
   ImageOverlay,
   MapContainer,
-  Marker,
   Pane,
   Polygon,
   Polyline,
@@ -66,7 +64,6 @@ import {
   type ShortcutDocument,
   type SpawnPointDocument,
 } from "../../api/content";
-import { formatChance } from "../../utils/format";
 import { previewAttributes } from "../preview/previewTarget";
 import { contentRoute, currentMedia, mediaUrl, ReferenceIndex } from "../../api/references";
 import { useContentDocument, useContentList, useGame, useListing, useMapLayouts, useMapLocations, useMapMarkers, useSpawnRules } from "../../api/useContent";
@@ -98,16 +95,19 @@ import {
 import { ContentIcon } from "../common/ContentIcon";
 import { MapFormDialog } from "./MapFormDialog";
 import { MapInfoOverlay } from "./MapInfoOverlay";
-import { MapSpawnPopup } from "./MapSpawnPopup";
 import { MapToolbox } from "./MapToolbox";
 import { MapWeatherPanel } from "./MapWeatherPanel";
 import { MapTimeOfDayPanel } from "./MapTimeOfDayPanel";
 import { createMapCRS, leafletBounds, mapImageUrl, type LatLngBounds } from "./mapGeometry";
-import markerTemplate from "./marker-icon.html?raw";
 import { MapContentDialog, type DrawnGeometry, type EditingContent } from "./MapContentDialog";
 import { ShortcutDialog, type ShortcutEndDraft, type ShortcutEndName } from "./ShortcutDialog";
 import { ShortcutPopup } from "./ShortcutPopup";
 import { shortcutName } from "./shortcutLabels";
+import { createCursorStore, useCursor, type CursorStore } from "./cursorStore";
+import { markerIconHtml, withPreview, type MarkerStyle } from "./markerIcon";
+import { openPick, type Pickable } from "./pickable";
+import { SpawnMarkers, type SpawnMarkerItem } from "./SpawnMarkers";
+import { StableMarker } from "./StableMarker";
 import { ZoneOccupantPopup } from "./ZoneOccupantPopup";
 import { lastPosition, positionKey, readPosition, rememberPosition, withPosition } from "./mapPosition";
 import type { OccurrenceFocus } from "../location/occurrences";
@@ -123,7 +123,6 @@ export interface NavigationItem {
   id: string;
 }
 
-const MARKER_SIZE = 32;
 const EMPTY_MARKERS: MapMarker[] = [];
 const EMPTY_LOCATIONS: LocationDocument[] = [];
 const EMPTY_SHORTCUTS: ShortcutDocument[] = [];
@@ -161,7 +160,6 @@ function locationColor(type: string, extId: string, fallback: string): string {
   for (let i = 0; i < extId.length; i++) hash = (hash * 31 + extId.charCodeAt(i)) | 0;
   return `hsl(${Math.abs(hash) % 360}, 55%, 55%)`;
 }
-const TRANSPARENT_PIXEL = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1' height='1'></svg>";
 
 /** Enquadra o mapa no local, uma vez, depois de o cartão ter o tamanho final. */
 const FitTo = ({ latlngs }: { latlngs: [number, number][] }) => {
@@ -215,19 +213,65 @@ const PlaceLabelFit = ({ labels }: { labels: unknown }) => {
   return null;
 };
 
-/** Segue o cursor e o zoom do mapa, para a barra de coordenadas. */
-const CursorTracker = ({ onMouseMove, onZoom }: { onMouseMove: (coords: [number, number]) => void; onZoom: (zoom: number) => void }) => {
+/** Leva o cursor e o zoom do mapa para quem os mostra, sem renderizar a tela. */
+const CursorTracker = ({ cursor }: { cursor: CursorStore }) => {
   const map = useMapEvents({
     mousemove(event) {
-      onMouseMove([event.latlng.lat, event.latlng.lng]);
+      cursor.set({ latlng: [event.latlng.lat, event.latlng.lng] });
     },
     zoomend() {
-      onZoom(map.getZoom());
+      cursor.set({ zoom: map.getZoom() });
     },
   });
   // O zoom inicial vem do mapa, antes de qualquer movimento.
-  useEffect(() => onZoom(map.getZoom()), [map, onZoom]);
+  useEffect(() => cursor.set({ zoom: map.getZoom() }), [map, cursor]);
   return null;
+};
+
+interface DrawPreviewProps {
+  cursor: CursorStore;
+  tool: "point" | "polygon";
+  points: [number, number][];
+}
+
+/** O desenho em andamento: a bolinha sob o cursor e, na zona, o que já foi clicado ligado a ela. */
+const DrawPreview = ({ cursor, tool, points }: DrawPreviewProps) => {
+  const theme = useTheme();
+  const { latlng } = useCursor(cursor);
+  return (
+    <>
+      <CircleMarker
+        center={latlng}
+        radius={tool === "point" ? 6 : 4}
+        pathOptions={{
+          color: "white",
+          fillColor: tool === "point" ? theme.palette.success.main : theme.palette.primary.main,
+          fillOpacity: 1,
+          weight: 2,
+        }}
+        interactive={false}
+      />
+      {tool === "polygon" && points.length > 0 && (
+        <>
+          <Polygon
+            positions={points}
+            pathOptions={{
+              color: theme.palette.primary.main,
+              fillColor: theme.palette.primary.main,
+              fillOpacity: 0.1,
+              weight: 2,
+              dashArray: "5, 5",
+            }}
+          />
+          <Polyline
+            positions={[points[points.length - 1], latlng]}
+            pathOptions={{ color: theme.palette.primary.main, weight: 2, dashArray: "5, 5", opacity: 0.8 }}
+            interactive={false}
+          />
+        </>
+      )}
+    </>
+  );
 };
 
 interface PositionInUrlProps {
@@ -344,83 +388,6 @@ interface KnownFilters {
   locationCategories: Set<string>;
   categories: Set<string>;
   entities: Set<string>;
-}
-
-const escapeHtml = (text: string) => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
-
-/** O marcador com o card de resumo do primeiro ocupante; os demais entram como contagem. O clique segue abrindo o popup. */
-function withPreview(html: string, occupants: MapMarker["occupants"], place: string, name?: string | null): string {
-  const [first] = occupants;
-  if (!first) return html;
-  const others = occupants.length - 1;
-  const note = [
-    name,
-    first.chance !== null && formatChance(first.chance),
-    first.level !== null && `nível ${first.level}`,
-    others > 0 && `e mais ${others} ${place}`,
-  ].filter(Boolean);
-  const attributes = Object.entries(previewAttributes({ kind: first.kind, extId: first.extId }, note.join(" · ")));
-  return attributes.length > 0 ? `<div ${attributes.map(([name, value]) => `${name}="${escapeHtml(value)}"`).join(" ")}>${html}</div>` : html;
-}
-
-interface StableMarkerProps {
-  position: [number, number];
-  iconHtml: string;
-  size: number;
-  className: string;
-  interactive: boolean;
-  layerRef?: React.Ref<LeafletMarker>;
-  /** Deslocamento em px a partir da posição, para vários marcadores dividirem o mesmo ponto. */
-  offset?: [number, number];
-  children?: React.ReactNode;
-}
-
-const StableMarker = ({ position, iconHtml, size, className, interactive, layerRef, offset, children }: StableMarkerProps) => {
-  const [dx, dy] = offset ?? [0, 0];
-  const icon = useMemo(
-    () => divIcon({ html: iconHtml, iconAnchor: [size / 2 - dx, size / 2 - dy], popupAnchor: [0, -size / 2], className }),
-    [iconHtml, size, className, dx, dy],
-  );
-  return (
-    <Marker ref={layerRef} position={position} icon={icon} interactive={interactive}>
-      {children}
-    </Marker>
-  );
-};
-
-interface MarkerStyle {
-  background: string;
-  inner: string;
-  border: number;
-  image: string;
-}
-
-function markerIconHtml(iconUrl: string | null, style: MarkerStyle, size: number, className: string): string {
-  return markerTemplate
-    .replaceAll("{{ICON_URL}}", iconUrl ?? TRANSPARENT_PIXEL)
-    .replaceAll("{{CLASS_NAME}}", className)
-    .replaceAll("{{BACKGROUND_STYLE}}", style.background)
-    .replaceAll("{{INNER_COLOR}}", style.inner)
-    .replaceAll("{{BORDER_WIDTH}}", String(style.border))
-    .replaceAll("{{SIZE}}", String(size))
-    .replaceAll("{{IMAGE_STYLE}}", style.image);
-}
-
-/**
- * Camada clicável do mapa, para o menu do botão direito listar tudo o que está sob o cursor. Polígono
- * acerta pela área (coordenadas de jogo); ponto e marcador, pela distância na tela.
- */
-interface Pickable {
-  layer: Layer;
-  label: string;
-  secondary: string;
-  kind: "spawn_point" | "location" | "shortcut";
-  iconMediaId: string | null;
-  areas?: [number, number][][][];
-  /** Área do polígono; ponto e marcador ficam com 0, sempre antes. */
-  size: number;
-  /** Distância na tela, em px, que ainda acerta um ponto. */
-  radius: number;
 }
 
 interface CollectedState {
@@ -554,7 +521,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const { isMobile } = usePlatform();
   const { activeEventIds, toggleEvent } = useEventFilter();
 
-  const [cursorCoords, setCursorCoords] = useState<[number, number]>([0, 0]);
+  const [cursor] = useState(createCursorStore);
   const [navigationStack, setNavigationStack] = useState<NavigationItem[]>([]);
   const [snackbar, setSnackbar] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<"point" | "polygon" | null>(null);
@@ -566,7 +533,6 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const [previewBounds, setPreviewBounds] = useState<BoundBoxBounds | null>(null);
   // O que acabou de ser desenhado e espera o registro; nulo, nada em aberto.
   const [drawn, setDrawn] = useState<DrawnGeometry | null>(null);
-  const [zoom, setZoom] = useState<number | null>(null);
   // O registro aberto para edição, e o que espera um desenho novo no lugar da geometria dele.
   const [editing, setEditing] = useState<EditingContent | null>(null);
   // Cadastro de regra de surgimento sem posição (ex.: peixe que nasce em locais da categoria Rio).
@@ -647,7 +613,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   const categories = useContentList<CategoryDocument>(gameId, "categories", { size: MAX_PAGE_SIZE, sort: "name" });
   const filterItem = useContentDocument<ItemDocument>(gameId, "items", filterItemId);
   // Regras sem posição (peixe que nasce num lago, em todo rio): viram marcadores dentro das zonas.
-  const spawnRules = useSpawnRules(gameId, selectedMapId, layoutKeys);
+  const spawnRules = useSpawnRules(gameId, selectedMapId, layoutKeys, true);
   const filterEntity = useContentDocument<EntityDocument>(gameId, "entities", filterEntityId);
 
   const markerList = markers.data?.content ?? EMPTY_MARKERS;
@@ -665,7 +631,6 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     () =>
       (spawnRules.data?.content ?? EMPTY_RULES).filter(
         (spawnRule) =>
-          !spawnRule.position &&
           (!scopeLocationId || ruleZones(spawnRule, locationList).some((zone) => locationList.some((location) => location.extId === zone))) &&
           ((spawnRule.events ?? []).length === 0 || spawnRule.events.some((event) => activeEventIds.includes(event))) &&
           (!focusPoints || focusPoints.some((point) => point.extId === spawnRule.extId)) &&
@@ -915,105 +880,60 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
   );
 
   const toggleCollected = useCallback(
-    (id: string, wasCollected: boolean) => {
-      const next = { ...collectedPoints };
-      if (wasCollected) delete next[id];
-      else next[id] = Date.now();
-      setCollectedPoints(next);
-    },
-    [collectedPoints, setCollectedPoints],
+    (id: string, wasCollected: boolean) =>
+      setCollectedPoints((points) => {
+        const next = { ...points };
+        if (wasCollected) delete next[id];
+        else next[id] = Date.now();
+        return next;
+      }),
+    [setCollectedPoints],
   );
 
   const resetTime = game.data?.dailyResetTime ?? undefined;
   const resetDay = game.data?.weeklyResetDay ?? undefined;
 
-  const markerElements = useMemo(
+  // À parte do filtro: ligar e desligar grupos não refaz a posição de cada ponto.
+  const markerPositions = useMemo(
     () =>
       markerList.map((marker) => {
-        const state = collectedState(marker, collectedPoints[marker.extId], now, resetTime, resetDay);
-        if (hideCollected && state.collected) return null;
-        if (!urlFiltered) {
-          if (!visibleTypes.includes(SPAWN_TYPE)) return null;
-          const anyVisible = marker.occupants.some(
-            (occupant) => visibleEntities.includes(occupant.extId) && (layoutFilter !== null || visibleCategories.includes(occupantCategory(occupant))),
-          );
-          if (marker.occupants.length > 0 && !anyVisible) return null;
-        }
-
-        const shown = marker.occupants.find((occupant) => visibleEntities.includes(occupant.extId)) ?? marker.occupants[0];
-        const iconId = marker.iconMediaId ?? shown?.iconMediaId ?? null;
-        const style: MarkerStyle = {
-          background: "background: white;",
-          inner: "white",
-          border: 0,
-          image: state.collected ? "opacity: 0.4; filter: grayscale(100%);" : "",
-        };
-        if (state.collected && state.percent !== null) {
-          style.background = `background: conic-gradient(#4caf50 ${state.percent}%, #e0e0e0 ${state.percent}%);`;
-          style.border = 6;
-        }
-        let size = MARKER_SIZE;
-        if (!iconId) {
-          size = 14;
-          style.inner = "#2196f3";
-          style.image = "display: none;";
-          if (style.border === 0) {
-            style.background = "background: #ffffff; box-shadow: 0 1px 4px rgba(0,0,0,0.4);";
-            style.border = 3;
-          }
-        }
-
         const [x, y] = parseWKTPoint(marker.position);
-        return (
-          <StableMarker
-            key={marker.extId}
-            position={toLatLng(x, y)}
-            size={size}
-            className="custom-entity-icon"
-            interactive={!activeTool}
-            layerRef={pickable(`spawn:${marker.extId}`, {
-              label: marker.name ?? (marker.occupants.map((occupant) => occupant.name ?? occupant.extId).join(", ") || marker.extId),
-              secondary: typeLabel(SPAWN_TYPE),
-              kind: "spawn_point",
-              iconMediaId: iconId,
-              size: 0,
-              radius: size / 2 + 4,
-            })}
-            iconHtml={withPreview(markerIconHtml(iconId ? mediaUrl(iconId) : null, style, size, "custom-entity-icon"), marker.occupants, "neste ponto", marker.name)}
-          >
-            <Popup>
-              <MapSpawnPopup
-                gameId={gameId}
-                marker={marker}
-                isCollected={state.collected}
-                onToggleCollected={() => toggleCollected(marker.extId, state.collected)}
-                onExpand={(type, id) => pushNavigation({ type, id })}
-                onEdit={canEdit ? () => setEditing({ kind: "spawn", extId: marker.extId }) : undefined}
-              />
-            </Popup>
-          </StableMarker>
-        );
+        return toLatLng(x, y);
       }),
-    [
-      markerList,
-      collectedPoints,
-      now,
-      resetTime,
-      resetDay,
-      hideCollected,
-      urlFiltered,
-      visibleTypes,
-      visibleEntities,
-      visibleCategories,
-      layoutFilter,
-      toLatLng,
-      activeTool,
-      gameId,
-      toggleCollected,
-      pushNavigation,
-      pickable,
-    ],
+    [markerList, toLatLng],
   );
+  const spawnItems = useMemo<SpawnMarkerItem[]>(() => {
+    if (!urlFiltered && !visibleTypes.includes(SPAWN_TYPE)) return [];
+    const entities = new Set(visibleEntities);
+    const categories = new Set(visibleCategories);
+    return markerList.flatMap((marker, index) => {
+      const { collected, percent } = collectedState(marker, collectedPoints[marker.extId], now, resetTime, resetDay);
+      if (hideCollected && collected) return [];
+      if (!urlFiltered && marker.occupants.length > 0) {
+        const anyVisible = marker.occupants.some(
+          (occupant) => entities.has(occupant.extId) && (layoutFilter !== null || categories.has(occupantCategory(occupant))),
+        );
+        if (!anyVisible) return [];
+      }
+      const shown = marker.occupants.find((occupant) => entities.has(occupant.extId)) ?? marker.occupants[0];
+      return [{ marker, position: markerPositions[index], iconId: marker.iconMediaId ?? shown?.iconMediaId ?? null, collected, percent }];
+    });
+  }, [
+    markerList,
+    markerPositions,
+    collectedPoints,
+    now,
+    resetTime,
+    resetDay,
+    hideCollected,
+    urlFiltered,
+    visibleTypes,
+    visibleEntities,
+    visibleCategories,
+    layoutFilter,
+  ]);
+  const expandOccupant = useCallback((type: NavigationItem["type"], id: string) => pushNavigation({ type, id }), [pushNavigation]);
+  const editSpawn = useCallback((extId: string) => setEditing({ kind: "spawn", extId }), []);
 
   const primaryCategories = useMemo(
     () => new Set((categories.data?.content ?? []).filter((category) => category.primary).map((category) => category.extId)),
@@ -1453,7 +1373,6 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     : [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
   const imageBounds = (previewBounds ?? bounds) as LatLngBoundsExpression;
   const singleImageUrl = mapImageUrl(selectedMap);
-  const displayCoords: [number, number] = rotate ? rotateLatLng(cursorCoords, bounds, -rotate) : cursorCoords;
 
   const weathers = (events.data?.content ?? []).filter((event) =>
     selectedMap.weathers.length > 0 ? selectedMap.weathers.includes(event.extId) : event.eventType === "clima",
@@ -1465,8 +1384,6 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     const [y, x] = rotate ? rotateLatLng(latlng, bounds, -rotate) : latlng;
     return [x, y];
   };
-  const cursorGame = toGame(cursorCoords);
-  const cursorZone = zones.find((zone) => areasContain(zone.areas, cursorGame));
 
   const finishDrawing = (geometry: DrawnGeometry) => {
     setDrawn(geometry);
@@ -1582,7 +1499,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               style={{ height: "100%", width: "100%", cursor: activeTool ? "crosshair" : "grab" }}
             >
               <Pane name="locationLabels" style={{ zIndex: 500 }} />
-              <CursorTracker onMouseMove={setCursorCoords} onZoom={setZoom} />
+              <CursorTracker cursor={cursor} />
               {scopeLocationId && !urlPosition && <FitTo key={scopeLocationId} latlngs={fitLatLngs} />}
               {!embedded && <PositionInUrl toLatLng={toLatLng} toGame={toGame} />}
               <MapEventsHandler
@@ -1613,38 +1530,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
                   }}
                 />
               )}
-              {activeTool && (
-                <CircleMarker
-                  center={cursorCoords}
-                  radius={activeTool === "point" ? 6 : 4}
-                  pathOptions={{
-                    color: "white",
-                    fillColor: activeTool === "point" ? theme.palette.success.main : theme.palette.primary.main,
-                    fillOpacity: 1,
-                    weight: 2,
-                  }}
-                  interactive={false}
-                />
-              )}
-              {activeTool === "polygon" && currentPoints.length > 0 && (
-                <>
-                  <Polygon
-                    positions={currentPoints}
-                    pathOptions={{
-                      color: theme.palette.primary.main,
-                      fillColor: theme.palette.primary.main,
-                      fillOpacity: 0.1,
-                      weight: 2,
-                      dashArray: "5, 5",
-                    }}
-                  />
-                  <Polyline
-                    positions={[currentPoints[currentPoints.length - 1], cursorCoords]}
-                    pathOptions={{ color: theme.palette.primary.main, weight: 2, dashArray: "5, 5", opacity: 0.8 }}
-                    interactive={false}
-                  />
-                </>
-              )}
+              {activeTool && <DrawPreview cursor={cursor} tool={activeTool} points={currentPoints} />}
 
               {selectedMap.mapType === "layered" &&
                 selectedMap.urlPattern &&
@@ -1679,7 +1565,14 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
               {locationElements}
               {selectedElement}
               <PlaceLabelFit labels={locationElements} />
-              {markerElements}
+              <SpawnMarkers
+                items={spawnItems}
+                gameId={gameId}
+                pickable={pickable}
+                onToggleCollected={toggleCollected}
+                onExpand={expandOccupant}
+                onEdit={canEdit ? editSpawn : undefined}
+              />
               {zoneElements}
               {shortcutElements}
               {focus && focus.mapId === selectedMap.extId && (
@@ -1796,9 +1689,9 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
             {!embedded && (
               <MapInfoOverlay
                 gameName={game.data?.name ?? ""}
-                coords={displayCoords}
-                zoom={zoom}
-                region={cursorZone?.name}
+                cursor={cursor}
+                toGame={toGame}
+                zones={zones}
                 maps={maps.data.content}
                 selectedMapId={selectedMap.extId}
                 onSelectMap={selectMap}
@@ -1881,7 +1774,7 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
           <MenuItem
             key={index}
             onClick={() => {
-              entry.layer.openPopup(entry.areas ? contextMenu.latlng : undefined);
+              openPick(entry, entry.areas ? contextMenu.latlng : undefined);
               setContextMenu(null);
             }}
           >

@@ -25,7 +25,7 @@ export function GameLayoutTab({ gameId }: { gameId: string }) {
 
   const keys = useMemo(() => layoutAttributeKeys(draft.saved?.nodes), [draft.saved]);
   const markers = useMapMarkers(gameId, previewMap?.extId, NO_FILTER, keys);
-  const rules = useSpawnRules(gameId, previewMap?.extId, keys);
+  const rules = useSpawnRules(gameId, previewMap?.extId, keys, true);
   const occupants = useMemo(() => {
     const unique = new Map<string, PreviewOccupant>();
     [...(markers.data?.content ?? []), ...((rules.data?.content ?? []) as unknown as MapMarker[])].forEach((marker) =>

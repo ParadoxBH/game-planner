@@ -4,24 +4,46 @@ import { OutputField } from "../common/OutputField";
 import type { MapDocument } from "../../api/content";
 import { theme } from "../../theme/theme";
 import { usePlatform } from "../../hooks/usePlatform";
+import { areasContain } from "../../utils/wkt";
+import { useCursor, type CursorStore } from "./cursorStore";
 import { MAP_PLACEHOLDER, mapThumbnail } from "./mapGeometry";
 
 interface MapInfoOverlayProps {
   gameName?: string;
-  coords: [number, number];
-  /** Nível de zoom do mapa agora; nulo antes de o mapa montar. */
-  zoom?: number | null;
-  region?: string;
+  cursor: CursorStore;
+  /** Da posição desenhada para as coordenadas de jogo (x, y). */
+  toGame: (latlng: [number, number]) => [number, number];
+  /** Zonas do mapa, da menor para a maior. */
+  zones: CursorZone[];
   maps: MapDocument[];
   selectedMapId: string;
   onSelectMap: (id: string) => void;
 }
 
+interface CursorZone {
+  name: string;
+  areas: [number, number][][][];
+}
+
+/** Zona, coordenadas e zoom sob o cursor: à parte porque renderiza a cada movimento do mouse. */
+const CursorFields = ({ cursor, toGame, zones }: Pick<MapInfoOverlayProps, "cursor" | "toGame" | "zones">) => {
+  const { latlng, zoom } = useCursor(cursor);
+  const [x, y] = toGame(latlng);
+  const region = zones.find((zone) => areasContain(zone.areas, [x, y]))?.name ?? "Desconhecido";
+  return (
+    <Stack direction={"row"} spacing={1.5}>
+      <OutputField label="Região" values={[region]} flex={1} />
+      <OutputField label="Coordenadas" values={[`X: ${x.toFixed(1)}, Y: ${y.toFixed(1)}`]} flex={1.5} />
+      <OutputField label="Zoom" values={[zoom === null ? "—" : String(zoom)]} flex={0.6} />
+    </Stack>
+  );
+};
+
 export const MapInfoOverlay = ({
   gameName,
-  coords,
-  zoom = null,
-  region = "Desconhecido",
+  cursor,
+  toGame,
+  zones,
   maps,
   selectedMapId,
   onSelectMap,
@@ -124,11 +146,7 @@ export const MapInfoOverlay = ({
           </Stack>
         </Collapse>
         {!isMobile && (
-          <Stack direction={"row"} spacing={1.5}>
-            <OutputField label="Região" values={[region]} flex={1} />
-            <OutputField label="Coordenadas" values={[`X: ${coords[1].toFixed(1)}, Y: ${coords[0].toFixed(1)}`]} flex={1.5} />
-            <OutputField label="Zoom" values={[zoom === null ? "—" : String(zoom)]} flex={0.6} />
-          </Stack>
+          <CursorFields cursor={cursor} toGame={toGame} zones={zones} />
         )}
       </Stack>
     </Paper>

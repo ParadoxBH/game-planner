@@ -45,3 +45,11 @@
 .read-the-docs {
   color: #888;
 }
+
+/*
+ * Cada ícone do mapa tem a própria animação de zoom, e centenas delas ao mesmo tempo travam o navegador. Com muitos
+ * na tela (SpawnMarkers), eles vão direto para o lugar novo.
+ */
+.leaflet-container.many-markers .leaflet-marker-icon {
+  transition: none;
+}

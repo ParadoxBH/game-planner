@@ -13,6 +13,8 @@ import { and, inActiveEvents, listingSort, listingWhere, rule, type FilterValues
 
 /** Dados que mudam pouco (raridades, definições de atributo, bancadas) não são relidos a cada tela. */
 const RARELY_CHANGES = 5 * 60_000;
+/** Quanto a lista de pontos fica guardada depois de sair do mapa. */
+const KEEP_MARKERS = 30 * 60_000;
 
 /** Página de conteúdo. Ao trocar filtro ou página, mantém a anterior na tela até chegar a nova. */
 export function useContentList<T>(
@@ -199,6 +201,9 @@ export function useMapMarkers(gameId: string | undefined, mapId: string | undefi
     queryKey: ["map-markers", gameId, mapId, where, activeEventIds, attributes],
     queryFn: ({ signal }) => contentApi.markers(gameId!, mapId!, and(inActiveEvents(activeEventIds), where), signal, attributes),
     enabled: Boolean(gameId && mapId),
+    // Lista grande que quase não muda: voltar ao mapa a reaproveita, e salvar conteúdo do jogo já a refaz.
+    staleTime: RARELY_CHANGES,
+    gcTime: KEEP_MARKERS,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === mapId ? previous : undefined),
   });
 }
@@ -207,11 +212,13 @@ export function useMapMarkers(gameId: string | undefined, mapId: string | undefi
  * As regras de um mapa, com as condições, numa requisição só. Sem o filtro global de eventos de
  * propósito: quem avalia as regras é dono do próprio estado de clima, e ser filtrado às escondidas
  * pelo seletor do cabeçalho esconderia regra sem explicação.
+ *
+ * `withoutPosition` traz só as regras sem ponto fixo: quem já tem os marcadores não recebe os mesmos de novo.
  */
-export function useSpawnRules(gameId: string | undefined, mapId: string | undefined, attributes: string[] = []) {
+export function useSpawnRules(gameId: string | undefined, mapId: string | undefined, attributes: string[] = [], withoutPosition = false) {
   return useQuery({
-    queryKey: ["spawn-rules", gameId, mapId, attributes],
-    queryFn: ({ signal }) => contentApi.spawnRules(gameId!, mapId!, and(), signal, attributes),
+    queryKey: ["spawn-rules", gameId, mapId, attributes, withoutPosition],
+    queryFn: ({ signal }) => contentApi.spawnRules(gameId!, mapId!, and(withoutPosition && rule("position", "is_null")), signal, attributes),
     enabled: Boolean(gameId && mapId),
     staleTime: RARELY_CHANGES,
   });
