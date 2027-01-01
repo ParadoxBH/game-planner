@@ -153,6 +153,26 @@ export function useContentDocument<T>(gameId: string | undefined, resource: Cont
   });
 }
 
+/** O documento com os textos originais, para preencher formulário. Sempre relido: o formulário nasce dele. */
+export function useOriginalDocument<T>(gameId: string | undefined, resource: ContentResource, extId: string | null | undefined) {
+  return useQuery({
+    queryKey: ["content", gameId, resource, "original", extId],
+    queryFn: ({ signal }) => contentApi.getOriginal<T>(gameId!, resource, extId!, signal),
+    enabled: Boolean(gameId && extId),
+    gcTime: 0,
+  });
+}
+
+/** Idiomas em que o jogo tem nomes traduzidos. */
+export function useTranslatedLocales(gameId: string | undefined) {
+  return useQuery({
+    queryKey: ["game", gameId, "translations"],
+    queryFn: ({ signal }) => gameApi.translatedLocales(gameId!, signal),
+    enabled: Boolean(gameId),
+    staleTime: RARELY_CHANGES,
+  });
+}
+
 /** Fora do hook: o combine precisa ser a mesma função para o useQueries devolver o mesmo Map enquanto nada muda. */
 function documentsById<T extends { extId: string }>(results: UseQueryResult<T>[]): Map<string, T> {
   const byId = new Map<string, T>();
@@ -350,8 +370,10 @@ export function useContentWrites(gameId: string, resource: ContentResource) {
         contentApi.put(gameId, resource, extId, document),
       onSuccess: refresh,
     }),
+    /** Regrava documentos lidos pela tela, sem mudar os textos deles: nome, resumo e descrição vão os originais. */
     putAll: useMutation({
-      mutationFn: (documents: object[]) => contentApi.putAll(gameId, resource, documents),
+      mutationFn: async (documents: { extId: string }[]) =>
+        contentApi.putAll(gameId, resource, await contentApi.withOriginalTexts(gameId, resource, documents)),
       onSuccess: refresh,
     }),
     remove: useMutation({

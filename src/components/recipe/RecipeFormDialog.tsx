@@ -39,6 +39,7 @@ import { IconUploadField } from "../common/IconUploadField";
 import { ReferenceName } from "../common/ReferenceName";
 import { FormSection, TabLabel, TargetRow } from "../common/formLayout";
 import { chanceIn, chanceOut, isChance, isLevel, isOptionalInteger, isPositive, levelOut, move } from "../common/formValues";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 import { UNLOCK_LABELS } from "./recipeLabels";
 import { modifierInvalid, modifierOut, OPERATION_LABELS, targetKey, valueIn, type ModifierRow } from "./modifierForm";
@@ -179,7 +180,15 @@ interface RecipeFormDialogProps {
  * posicionais (em jogo de slots, cada linha é um slot), então a ordem da tela é a gravada. O ícone é
  * anexado depois de salvar.
  */
-export function RecipeFormDialog({ gameId, recipe, onClose, onSaved, canDelete = false, onDeleted = onClose }: RecipeFormDialogProps) {
+export function RecipeFormDialog(props: RecipeFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="recipes" document={props.recipe} onClose={props.onClose}>
+      {(recipe) => <RecipeFormFields {...props} recipe={recipe} />}
+    </EditOriginal>
+  );
+}
+
+function RecipeFormFields({ gameId, recipe, onClose, onSaved, canDelete = false, onDeleted = onClose }: RecipeFormDialogProps) {
   const [form, setForm] = useState<RecipeForm>(() => formOf(recipe));
   const [extIdTouched, setExtIdTouched] = useState(false);
   const [icon, setIcon] = useState<File | null>(null);

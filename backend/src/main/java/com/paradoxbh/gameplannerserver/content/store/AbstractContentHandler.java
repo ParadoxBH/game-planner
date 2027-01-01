@@ -9,11 +9,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.ExtIds;
 import com.paradoxbh.gameplannerserver.content.model.ContentDocument;
 import com.paradoxbh.gameplannerserver.content.model.ContentMeta;
@@ -46,7 +48,7 @@ public abstract class AbstractContentHandler<D extends ContentDocument<D>, C> im
 
     protected final JdbcClient jdbc;
     private final ContentTagsRepository tags;
-    private volatile QueryBuilder queryBuilder;
+    private final Map<String, QueryBuilder> queryBuilders = new ConcurrentHashMap<>();
 
     protected AbstractContentHandler(JdbcClient jdbc, ContentTagsRepository tags) {
         this.jdbc = jdbc;
@@ -85,9 +87,20 @@ public abstract class AbstractContentHandler<D extends ContentDocument<D>, C> im
         return List.of();
     }
 
-    /** O nome usado na busca e na ordenação por nome. */
-    protected String nameExpression() {
+    /** O nome como foi cadastrado, ou o que vale no lugar dele. */
+    protected String originalName() {
         return "t.name";
+    }
+
+    /** O nome usado na busca e na ordenação por nome, no idioma da leitura. */
+    protected String nameExpression() {
+        return ContentLocale.translated(kind(), "name", originalName());
+    }
+
+    /** O nome de exibição pela view {@code ref}, para o tipo cujo nome pode vir de outro registro. */
+    protected final String nameFrom(String ref) {
+        return "(SELECT c.name FROM " + ref + " c WHERE c.game_id = t.game_id AND c.kind = '" + kind().code()
+                + "' AND c.ext_id = t.ext_id)";
     }
 
     /** Expressão que grava a coluna a partir do parâmetro, ex.: geometria a partir de WKB. */
@@ -145,22 +158,17 @@ public abstract class AbstractContentHandler<D extends ContentDocument<D>, C> im
         return new QuerySchema(queryBuilder().fields(), List.copyOf(sortKeys()));
     }
 
-    /** Montado uma vez: os campos não mudam depois que o handler existe. */
+    /** Montado uma vez por idioma: fora o nome, os campos não mudam depois que o handler existe. */
     @Override
     public QueryBuilder queryBuilder() {
-        QueryBuilder builder = queryBuilder;
-        if (builder == null) {
-            builder = hasAttributes()
-                    ? new QueryBuilder(queryFields(), AbstractContentHandler::attributeField, ATTRIBUTE_HINT)
-                    : new QueryBuilder(queryFields());
-            queryBuilder = builder;
-        }
-        return builder;
+        return queryBuilders.computeIfAbsent(ContentLocale.current().orElse(""), locale -> hasAttributes()
+                ? new QueryBuilder(queryFields(), AbstractContentHandler::attributeField, ATTRIBUTE_HINT)
+                : new QueryBuilder(queryFields()));
     }
 
     private List<QueryField> queryFields() {
         List<QueryField> fields = new ArrayList<>(List.of(
-                QueryField.column("name", "Nome", FieldType.TEXT, nameExpression()),
+                QueryField.anyText("name", "Nome", nameExpression(), originalName()),
                 QueryField.column("extId", "Código", FieldType.TEXT, "t.ext_id"),
                 QueryField.column("createdAt", "Criado em", FieldType.DATETIME, "t.created_at"),
                 QueryField.column("updatedAt", "Alterado em", FieldType.DATETIME, "t.updated_at"),
@@ -312,7 +320,9 @@ public abstract class AbstractContentHandler<D extends ContentDocument<D>, C> im
 
     private String selectSql() {
         List<String> columns = new ArrayList<>(List.of("t.game_id", "t.ext_id"));
-        writeColumns().forEach(column -> columns.add(readValue(column)));
+        BASE_COLUMNS.forEach(column -> columns.add(
+                ContentLocale.translated(kind(), column, "t." + column) + " AS " + column));
+        specificColumns().forEach(column -> columns.add(readValue(column)));
         // Autoria sai com o nome de exibição: o username é metade do login e não fica público.
         columns.addAll(List.of(publicName("t.created_by") + " AS created_by",
                 publicName("t.updated_by") + " AS updated_by", "t.created_at", "t.updated_at"));

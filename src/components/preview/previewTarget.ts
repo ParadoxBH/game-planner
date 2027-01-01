@@ -51,7 +51,7 @@ function decode(text: string): string | null {
   }
 }
 
-/** Caminho sem a base do site ("/game-planner/" no dev local, "/" em produção). */
+/** Caminho sem a base do site, que inclui o idioma ("/pt-br/" em produção). */
 export function pathInApp(pathname: string, base: string): string {
   const prefix = base.replace(/\/$/, "");
   return prefix && pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : pathname;

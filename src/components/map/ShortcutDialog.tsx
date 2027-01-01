@@ -28,7 +28,7 @@ import {
   type ShortcutDocument,
 } from "../../api/content";
 import { currentMedia } from "../../api/references";
-import { useContentDocument, useContentList, useContentWrites } from "../../api/useContent";
+import { useOriginalDocument, useContentList, useContentWrites } from "../../api/useContent";
 import { ApiContentSelector, type SelectorKind } from "../common/ApiContentSelector";
 import { CodesField, type CodeOption } from "../common/CodesField";
 import { ConfirmDeleteDialog } from "../common/ConfirmDeleteDialog";
@@ -69,7 +69,7 @@ interface ShortcutDialogProps {
 /** Editando, espera o documento chegar para o formulário nascer preenchido. */
 export function ShortcutDialog(props: ShortcutDialogProps) {
   const { gameId, editId, hidden, onClose } = props;
-  const document = useContentDocument<ShortcutDocument>(gameId, "shortcuts", editId);
+  const document = useOriginalDocument<ShortcutDocument>(gameId, "shortcuts", editId);
   if (!editId) return <ShortcutForm {...props} />;
   if (document.isPending || !document.data) {
     return (

@@ -841,6 +841,26 @@ export const contentApi = {
     return apiRequest<T>(`${gamePath(gameId)}/${resource}/${encodeURIComponent(extId)}`, { signal });
   },
 
+  /** O documento com os textos como foram cadastrados, para editar. */
+  getOriginal<T>(gameId: string, resource: ContentResource, extId: string, signal?: AbortSignal) {
+    return apiRequest<T>(`${gamePath(gameId)}/${resource}/${encodeURIComponent(extId)}`, { signal, original: true });
+  },
+
+  /**
+   * Os documentos com nome e textos originais, para regravar o que veio de uma tela traduzida e não teve texto editado.
+   * Quem ainda não existe volta como veio.
+   */
+  async withOriginalTexts<T extends { extId: string }>(gameId: string, resource: ContentResource, documents: T[]): Promise<T[]> {
+    const texts = new Map<string, object>();
+    for (let page = 0, pages = 1; page < pages; page++) {
+      const path = `${gamePath(gameId)}/${resource}/query${pageString({ page, size: MAX_PAGE_SIZE })}`;
+      const result = await apiRequest<ContentPage<ContentBase>>(path, { method: "POST", body: and(), original: true });
+      pages = result.totalPages;
+      result.content.forEach(({ extId, name, summary, description }) => texts.set(extId, { name, summary, description }));
+    }
+    return documents.map((document) => ({ ...document, ...texts.get(document.extId) }));
+  },
+
   /** Cria; 409 se o código já existe. `media` ausente deixa as imagens do código como estão. */
   create<T>(gameId: string, resource: ContentResource, document: object) {
     return apiRequest<T>(`${gamePath(gameId)}/${resource}`, { method: "POST", body: document });
@@ -950,6 +970,11 @@ export const gameApi = {
   /** Jogos que o usuário atual pode ver. */
   list(signal?: AbortSignal) {
     return apiRequest<GameInfo[]>("/games", { signal });
+  },
+
+  /** Idiomas em que o jogo tem nomes traduzidos, pelo código, e quantos conteúdos em cada um. */
+  translatedLocales(gameId: string, signal?: AbortSignal) {
+    return apiRequest<{ locale: string; total: number }[]>(`${gamePath(gameId)}/translations`, { signal });
   },
 
   /** Quantos conteúdos o jogo tem de cada tipo, pelo código do tipo (item, entity, redemption_code...). */

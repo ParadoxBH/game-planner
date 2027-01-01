@@ -3,6 +3,7 @@ import { Alert, Autocomplete, Button, CircularProgress, Grid, Stack, Tab, Tabs, 
 import type { LocationDocument } from "../../api/content";
 import { useContentSave } from "../common/contentForm";
 import { TabLabel } from "../common/formLayout";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 import { LocationAttachments } from "./LocationAttachments";
 import { attachmentRows, attachmentUploads, LOCATION_TYPE_LABELS, LOCATION_TYPES, NO_ATTACHMENT_CHANGES } from "./locationLabels";
@@ -17,7 +18,15 @@ interface LocationFormDialogProps {
  * Edita a apresentação de um local: nome, tipo e textos numa aba, anexos na outra. Mapa, área, categorias, eventos e o local que o
  * contém são do editor do mapa e voltam como estavam, porque o PUT substitui o documento inteiro.
  */
-export function LocationFormDialog({ gameId, location, onClose }: LocationFormDialogProps) {
+export function LocationFormDialog(props: LocationFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="locations" document={props.location} onClose={props.onClose}>
+      {(location) => <LocationFormFields {...props} location={location ?? props.location} />}
+    </EditOriginal>
+  );
+}
+
+function LocationFormFields({ gameId, location, onClose }: LocationFormDialogProps) {
   const [name, setName] = useState(location.name ?? "");
   const [locationType, setLocationType] = useState(location.locationType ?? "region");
   const [summary, setSummary] = useState(location.summary ?? "");

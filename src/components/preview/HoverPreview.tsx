@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { CAN_HOVER } from "./canHover";
 import { PreviewCard } from "./PreviewCard";
 import { cardPosition, previewOf, type PreviewRequest } from "./previewTarget";
+import { APP_BASE } from "../../i18n/current";
 
 /** Espera antes de abrir, para o mouse poder atravessar a tela sem disparar consultas. */
 const OPEN_DELAY = 220;
@@ -49,7 +50,7 @@ export function HoverPreview() {
       shown = false;
     };
     const enter = (element: EventTarget | null, delay?: number) => {
-      const found = element instanceof Element ? previewOf(element, window.location, import.meta.env.BASE_URL) : null;
+      const found = element instanceof Element ? previewOf(element, window.location, APP_BASE) : null;
       if (found?.anchor === anchor) return;
       anchor = found?.anchor ?? null;
       clearTimeout(timer);

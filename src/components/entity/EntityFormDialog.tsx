@@ -44,6 +44,7 @@ import { FormSection, TabLabel, TargetRow } from "../common/formLayout";
 import { chanceIn, chanceOut, isChance, isLevel, isOptionalInteger, isPositive, levelOut, move } from "../common/formValues";
 import { IconUploadField } from "../common/IconUploadField";
 import { ReferenceName } from "../common/ReferenceName";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 
 type EntityTab = "data" | "attributes" | "requirements" | "drops";
@@ -148,7 +149,15 @@ interface EntityFormDialogProps {
  * A escrita substitui o documento inteiro; as duas listas são posicionais e aceitam o mesmo alvo mais
  * de uma vez. O ícone é anexado depois de salvar.
  */
-export function EntityFormDialog({
+export function EntityFormDialog(props: EntityFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="entities" document={props.entity} onClose={props.onClose}>
+      {(entity) => <EntityFormFields {...props} entity={entity} />}
+    </EditOriginal>
+  );
+}
+
+function EntityFormFields({
   gameId,
   entity,
   onClose,

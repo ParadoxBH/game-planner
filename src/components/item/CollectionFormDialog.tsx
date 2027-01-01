@@ -8,6 +8,7 @@ import { CodesField, type CodeOption } from "../common/CodesField";
 import { ConfirmDeleteDialog } from "../common/ConfirmDeleteDialog";
 import { slugOf, useContentSave } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 
 interface CollectionForm {
@@ -48,7 +49,15 @@ interface CollectionFormDialogProps {
  * Cria ou edita um conjunto. Os membros não ficam aqui: cada grupo aponta para o conjunto pelo
  * código (ver CollectionGroupFormDialog). O ícone é anexado depois de salvar.
  */
-export function CollectionFormDialog({
+export function CollectionFormDialog(props: CollectionFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="collections" document={props.collection} onClose={props.onClose}>
+      {(collection) => <CollectionFormFields {...props} collection={collection} />}
+    </EditOriginal>
+  );
+}
+
+function CollectionFormFields({
   gameId,
   collection,
   onClose,

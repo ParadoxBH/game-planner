@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
 import com.paradoxbh.gameplannerserver.content.ContentKind;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.store.ContentHandler;
 import com.paradoxbh.gameplannerserver.identity.repo.GameRarityRepository;
 import com.paradoxbh.gameplannerserver.identity.service.GameAccess;
@@ -203,13 +204,13 @@ public class ListingFilterService {
                 gameId -> jdbc.sql("""
                         SELECT c.ext_id, r.name, r.icon_media_id, u.total
                         FROM category c
-                        JOIN content_ref r ON r.game_id = c.game_id AND r.kind = 'category' AND r.ext_id = c.ext_id
+                        JOIN %s r ON r.game_id = c.game_id AND r.kind = 'category' AND r.ext_id = c.ext_id
                         JOIN (SELECT category_ext_id, count(DISTINCT ext_id) AS total FROM content_category
                               WHERE game_id = :game AND kind = :kind GROUP BY category_ext_id) u
                           ON u.category_ext_id = c.ext_id
                         WHERE c.game_id = :game AND c.is_primary AND c.applies_to IN (:kind, 'both')
                         ORDER BY r.name, c.ext_id
-                        """)
+                        """.formatted(ContentLocale.ref()))
                         .param("game", gameId).param("kind", kind.code())
                         .query((rs, rowNum) -> new Option(rs.getString("ext_id"),
                                 labelOr(rs.getString("name"), rs.getString("ext_id")), rs.getString("icon_media_id"),
@@ -242,10 +243,10 @@ public class ListingFilterService {
                                      ORDER BY 1) AS parents
                         FROM used
                         LEFT JOIN category c ON c.game_id = :game AND c.ext_id = used.ext_id
-                        LEFT JOIN content_ref r ON r.game_id = :game AND r.kind = 'category' AND r.ext_id = used.ext_id
+                        LEFT JOIN %s r ON r.game_id = :game AND r.kind = 'category' AND r.ext_id = used.ext_id
                         WHERE c.ext_id IS NULL OR c.applies_to IN (:kind, 'both')
                         ORDER BY coalesce(r.name, used.ext_id), used.ext_id
-                        """)
+                        """.formatted(ContentLocale.ref()))
                         .param("game", gameId).param("kind", kind.code())
                         .query((rs, rowNum) -> {
                             List<String> parents = List.of((String[]) rs.getArray("parents").getArray());
@@ -364,11 +365,11 @@ public class ListingFilterService {
         return jdbc.sql("""
                 SELECT l.parent_ext_id, r.name, r.icon_media_id, count(*) AS total
                 FROM location l
-                LEFT JOIN content_ref r ON r.game_id = l.game_id AND r.kind = 'location' AND r.ext_id = l.parent_ext_id
+                LEFT JOIN %s r ON r.game_id = l.game_id AND r.kind = 'location' AND r.ext_id = l.parent_ext_id
                 WHERE l.game_id = :game AND l.parent_ext_id IS NOT NULL
                 GROUP BY l.parent_ext_id, r.name, r.icon_media_id
                 ORDER BY coalesce(r.name, l.parent_ext_id), l.parent_ext_id
-                """)
+                """.formatted(ContentLocale.ref()))
                 .param("game", gameId)
                 .query((rs, rowNum) -> new Option(rs.getString("parent_ext_id"),
                         labelOr(rs.getString("name"), rs.getString("parent_ext_id")), rs.getString("icon_media_id"),

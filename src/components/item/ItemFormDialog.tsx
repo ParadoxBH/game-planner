@@ -35,6 +35,7 @@ import { ConfirmDeleteDialog } from "../common/ConfirmDeleteDialog";
 import { describeError, numberOf, slugOf, useContentSave } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
 import { TabLabel } from "../common/formLayout";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 import { groupPayload, isMember } from "./collectionGroups";
 import { ItemCollectionsEditor } from "./ItemCollectionsEditor";
@@ -164,7 +165,15 @@ type ItemTab = "data" | "attributes" | "collections";
  * atributos sem definição no jogo, que ficam como estavam. As imagens ficam fora do documento, e um
  * ícone novo é anexado depois de salvar.
  */
-export function ItemFormDialog({
+export function ItemFormDialog(props: ItemFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="items" document={props.item} onClose={props.onClose}>
+      {(item) => <ItemFormFields {...props} item={item} />}
+    </EditOriginal>
+  );
+}
+
+function ItemFormFields({
   gameId,
   item,
   onClose,

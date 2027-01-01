@@ -765,6 +765,15 @@ GET  /api/v1/games/{game}/search?q=                          <- sobre content_re
 spawn-points, shortcuts, collections, collection-groups ou codes. A listagem é `POST` porque o filtro vai no corpo,
 mas é leitura: aberta sem login como os `GET`, e fora do rate limit de escrita.
 
+**Idioma.** Toda leitura do conteúdo de um jogo aceita `?lang=` (`en`, `pt-BR`, `de`, `es`, `fr`, `ja`, `ko`, `pl`, `ru`,
+`zh`; outro valor é 400). Nome, resumo e descrição saem no idioma pedido, ou em `en`, ou como foram cadastrados, nessa
+ordem; busca, filtro por nome e ordenação usam o nome traduzido, e a busca também acha pelo original. Exceção: a busca de
+`crafting-profits` olha só o nome mostrado. Os textos ficam em `content_translation`, à parte do documento, então
+**o que se vai editar é lido sem `lang`**: o `PUT` troca o documento inteiro e gravaria a tradução no lugar do original.
+
+`GET /api/v1/games/{game}/translations` diz os idiomas que o jogo tem. No site o idioma é o primeiro trecho do endereço
+(`/pt-br/game/farever`, ver `src/i18n`); endereço sem idioma abre no último escolhido, ou em português.
+
 ### Filtro de consulta — QueryJson
 
 Toda listagem recebe um **QueryJson**, sempre um grupo na raiz. Grupo junta regras (`rules`, só
@@ -866,6 +875,7 @@ POST   /api/v1/games/{game}/{resource}              cria (409 se o id já existe
 PUT    /api/v1/games/{game}/{resource}/{extId}      substitui o documento inteiro, ou cria
 PUT    /api/v1/games/{game}/{resource}              lote (array), numa transação só
 DELETE /api/v1/games/{game}/{resource}/{extId}      [moderator]
+PUT    /api/v1/games/{game}/translations/{locale}   lote de { kind, extId, name, summary, description }; tudo nulo apaga
 
 GET    /api/v1/games/{game}/members
 PUT    /api/v1/games/{game}/members/{username}      { role }          [owner]

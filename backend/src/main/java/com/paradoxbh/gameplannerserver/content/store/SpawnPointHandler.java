@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import com.paradoxbh.gameplannerserver.content.ContentKind;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.Geometries;
 import com.paradoxbh.gameplannerserver.content.model.ContentMeta;
 import com.paradoxbh.gameplannerserver.content.model.ContentQuery;
@@ -240,9 +241,13 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
 
     /** Sem nome próprio, vale o nome de exibição de content_ref: o do primeiro ocupante cadastrado. */
     @Override
+    protected String originalName() {
+        return nameFrom("content_ref");
+    }
+
+    @Override
     protected String nameExpression() {
-        return "(SELECT c.name FROM content_ref c WHERE c.game_id = t.game_id AND c.kind = 'spawn_point'"
-                + " AND c.ext_id = t.ext_id)";
+        return nameFrom(ContentLocale.ref());
     }
 
     /**
@@ -273,7 +278,9 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
         long total = jdbc.sql("SELECT count(*) FROM spawn_point t" + where).params(params).query(Long.class).single();
 
         params.put("limit", limit);
-        List<Map<String, Object>> rows = jdbc.sql("SELECT t.ext_id, t.name, ST_AsEWKB(t.position) AS position,"
+        List<Map<String, Object>> rows = jdbc.sql("SELECT t.ext_id, "
+                        + ContentLocale.translated(ContentKind.SPAWN_POINT, "name", "t.name")
+                        + " AS name, ST_AsEWKB(t.position) AS position,"
                         + " t.location_ext_id, t.respawn_mode, t.respawn_delay_minutes,"
                         + " (SELECT c.icon_media_id FROM content_ref c WHERE c.game_id = t.game_id"
                         + " AND c.kind = 'spawn_point' AND c.ext_id = t.ext_id) AS icon_media_id"
@@ -451,12 +458,12 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                     ORDER BY x.kind
                     LIMIT 1) d ON true
                 LEFT JOIN LATERAL (
-                    SELECT c.name, c.icon_media_id FROM content_ref c
+                    SELECT c.name, c.icon_media_id FROM %s c
                     WHERE c.game_id = :game AND c.ext_id = o.target_ext_id
                       AND (o.target_kind IS NULL OR c.kind = o.target_kind)
                     ORDER BY c.kind
                     LIMIT 1) r ON true
-                """)
+                """.formatted(ContentLocale.ref()))
                 .param("game", gameId).param("ids", spawnIds)
                 .query(rs -> {
                     targets.put(new TargetKey(rs.getString("target_kind"), rs.getString("target_ext_id")),

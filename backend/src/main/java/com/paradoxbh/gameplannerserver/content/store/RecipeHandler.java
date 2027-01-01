@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.paradoxbh.gameplannerserver.content.ContentKind;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.model.ContentMeta;
 import com.paradoxbh.gameplannerserver.content.model.RecipeDocument;
 import com.paradoxbh.gameplannerserver.content.model.RecipeModifier;
@@ -172,9 +173,13 @@ public class RecipeHandler extends AbstractContentHandler<RecipeDocument, Recipe
 
     /** Sem nome próprio, vale o nome de exibição de content_ref: o do primeiro produto cadastrado. */
     @Override
+    protected String originalName() {
+        return nameFrom("content_ref");
+    }
+
+    @Override
     protected String nameExpression() {
-        return "(SELECT c.name FROM content_ref c WHERE c.game_id = t.game_id AND c.kind = 'recipe'"
-                + " AND c.ext_id = t.ext_id)";
+        return nameFrom(ContentLocale.ref());
     }
 
     private static Map<String, Object> outputRow(RecipeOutput output) {

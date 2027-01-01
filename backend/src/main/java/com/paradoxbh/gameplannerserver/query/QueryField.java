@@ -75,6 +75,25 @@ public record QueryField(String name, String label, FieldType type, List<Operato
                 (operator, values, params) -> columnSql(expression, type, operator, values, params));
     }
 
+    /**
+     * Texto que tem duas formas, a traduzida e a original: a regra vale se uma delas casa, e a negada, se nenhuma
+     * casa. Iguais, é uma coluna comum.
+     */
+    public static QueryField anyText(String name, String label, String expression, String other) {
+        if (expression.equals(other)) {
+            return column(name, label, FieldType.TEXT, expression);
+        }
+        return new QueryField(name, label, FieldType.TEXT, FieldType.TEXT.operators(), null, null,
+                (operator, values, params) -> {
+                    String join = switch (operator) {
+                        case NOT_EQUAL, NOT_IN, NOT_CONTAINS, IS_NULL -> " AND ";
+                        default -> " OR ";
+                    };
+                    return "(" + columnSql(expression, FieldType.TEXT, operator, values, params) + join
+                            + columnSql(other, FieldType.TEXT, operator, values, params) + ")";
+                });
+    }
+
     /** Coluna com o código de outro registro, ex.: o mapa de um local. */
     public static QueryField code(String name, String label, String kind, String expression) {
         return column(name, label, FieldType.CODE, expression).withKind(kind);

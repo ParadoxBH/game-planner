@@ -27,6 +27,7 @@ import { slugOf, useContentSave } from "../common/contentForm";
 import { TabLabel, TargetRow } from "../common/formLayout";
 import { isLevel, levelOut, move } from "../common/formValues";
 import { IconUploadField } from "../common/IconUploadField";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 
 /** Dados: identificação, conjuntos e eventos; Membros: o que o grupo coleciona, na ordem de exibição. */
@@ -103,7 +104,15 @@ interface CollectionGroupFormDialogProps {
  * em mais de um conjunto, então "Conjuntos" é uma lista; tirar o conjunto atual dali faz o grupo
  * sumir desta tela.
  */
-export function CollectionGroupFormDialog({
+export function CollectionGroupFormDialog(props: CollectionGroupFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="collection-groups" document={props.group} onClose={props.onClose}>
+      {(group) => <CollectionGroupFormFields {...props} group={group} />}
+    </EditOriginal>
+  );
+}
+
+function CollectionGroupFormFields({
   gameId,
   collectionExtId,
   group,

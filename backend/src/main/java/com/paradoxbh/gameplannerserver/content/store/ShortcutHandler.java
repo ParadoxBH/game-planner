@@ -147,7 +147,7 @@ public class ShortcutHandler extends AbstractContentHandler<ShortcutDocument, Sh
 
     /** Sem nome próprio, vale o nome de exibição de content_ref: o código. */
     @Override
-    protected String nameExpression() {
+    protected String originalName() {
         return "coalesce(t.name, t.ext_id)";
     }
 }

@@ -112,7 +112,7 @@ public class RedemptionCodeHandler extends AbstractContentHandler<RedemptionCode
 
     /** Sem nome, vale o próprio código. */
     @Override
-    protected String nameExpression() {
+    protected String originalName() {
         return "coalesce(t.name, t.ext_id)";
     }
 }

@@ -16,6 +16,7 @@ import { useContentWrites } from "../../api/useContent";
 import { ConfirmDeleteDialog } from "../common/ConfirmDeleteDialog";
 import { type ImageUpload, slugOf, useContentSave } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 import { EVENT_TYPES } from "./ApiEventRenderers";
 
@@ -75,7 +76,15 @@ const TYPE_OPTIONS = Object.entries(EVENT_TYPES).map(([value, info]) => ({
 /**
  * Formulário para criar ou editar um evento no jogo.
  */
-export function EventFormDialog({
+export function EventFormDialog(props: EventFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="events" document={props.event} onClose={props.onClose}>
+      {(event) => <EventFormFields {...props} event={event} />}
+    </EditOriginal>
+  );
+}
+
+function EventFormFields({
   gameId,
   event,
   extId: initialExtId,

@@ -29,7 +29,7 @@ import {
 } from "../../api/content";
 import { currentMedia } from "../../api/references";
 import {
-  useContentDocument,
+  useOriginalDocument,
   useContentList,
   useContentWrites,
 } from "../../api/useContent";
@@ -149,7 +149,7 @@ export function MapContentDialog({
   canDelete = false,
 }: MapContentDialogProps) {
   const resource = edit?.kind === "location" ? "locations" : "spawn-points";
-  const document = useContentDocument<SpawnPointDocument & LocationDocument>(
+  const document = useOriginalDocument<SpawnPointDocument & LocationDocument>(
     gameId,
     resource,
     edit?.extId,

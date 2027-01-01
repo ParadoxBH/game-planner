@@ -14,6 +14,7 @@ import type { CategoryDocument } from "../../api/content";
 import { currentMedia } from "../../api/references";
 import { slugOf, useContentSave } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 import { APPLIES_TO_LABELS } from "./CategoriesPage";
 
@@ -55,7 +56,15 @@ interface CategoryFormDialogProps {
  * Cria ou edita uma categoria. A escrita substitui o documento inteiro, então os eventos da categoria
  * são reenviados como estão; as imagens ficam fora do documento, e um ícone novo é anexado depois de salvar.
  */
-export function CategoryFormDialog({ gameId, category, extId: initialExtId, onClose, onSaved }: CategoryFormDialogProps) {
+export function CategoryFormDialog(props: CategoryFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="categories" document={props.category} onClose={props.onClose}>
+      {(category) => <CategoryFormFields {...props} category={category} />}
+    </EditOriginal>
+  );
+}
+
+function CategoryFormFields({ gameId, category, extId: initialExtId, onClose, onSaved }: CategoryFormDialogProps) {
   const [form, setForm] = useState<CategoryForm>(() =>
     category || !initialExtId ? formOf(category) : { ...EMPTY, extId: initialExtId },
   );

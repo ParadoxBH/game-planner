@@ -23,6 +23,7 @@ import { useContentList } from "../../api/useContent";
 import { CodesField, type CodeOption } from "../common/CodesField";
 import { numberOf, slugOf, useContentSave } from "../common/contentForm";
 import { IconUploadField } from "../common/IconUploadField";
+import { EditOriginal } from "../common/EditOriginal";
 import { StyledDialog } from "../common/StyledDialog";
 import { TabLabel } from "../common/formLayout";
 import { flattenNodes } from "../../domain/mapLayout/layout";
@@ -189,6 +190,14 @@ function LayoutDraftHost({ gameId, mapId, children }: { gameId: string; mapId: s
  * enviado com a variante large, de até 8192 px). Um endereço em imageUrl tem precedência sobre o fundo enviado.
  */
 export function MapFormDialog(props: MapFormDialogProps) {
+  return (
+    <EditOriginal gameId={props.gameId} resource="maps" document={props.map} onClose={props.onClose}>
+      {(map) => <MapFormFields {...props} map={map} />}
+    </EditOriginal>
+  );
+}
+
+function MapFormFields(props: MapFormDialogProps) {
   if (!props.map) return <MapFormContent {...props} draft={null} />;
   return (
     <LayoutDraftHost gameId={props.gameId} mapId={props.map.extId}>

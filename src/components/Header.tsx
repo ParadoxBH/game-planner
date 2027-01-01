@@ -16,6 +16,7 @@ import { useGame } from "../api/useContent";
 import { useNavigation } from "../hooks/useNavigation";
 import { HeaderNavDropdown } from "./common/HeaderNavDropdown";
 import { GlobalEventFilter } from "./common/GlobalEventFilter";
+import { LanguageMenu } from "./common/LanguageMenu";
 import { theme } from "../theme/theme";
 import { usePlatform } from "../hooks/usePlatform";
 import { useAutoCompact } from "../hooks/useAutoCompact";
@@ -203,6 +204,7 @@ export function Header() {
           )}
           <Stack direction={"row"} alignItems={"center"} overflow={"hidden"}>
             {gameId && <GlobalEventFilter />}
+            <LanguageMenu gameId={gameId} />
             <AccountMenu />
           </Stack>
         </Toolbar>

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
 import com.paradoxbh.gameplannerserver.content.ContentKind;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.model.ContentPage;
 import com.paradoxbh.gameplannerserver.content.model.Reference;
 import com.paradoxbh.gameplannerserver.content.model.ResolvedReference;
@@ -175,8 +176,11 @@ public class ReferenceService {
             params.put("kind", kind);
         }
 
-        return jdbc.sql("SELECT kind, ext_id, name, icon_media_id FROM content_ref"
-                        + " WHERE game_id = :game AND (search_fold(name) LIKE search_fold(:pattern)"
+        // Com idioma na leitura, acha também pelo nome original: quem joga em português pode buscar em inglês.
+        String original = ContentLocale.current().isPresent()
+                ? " OR search_fold(original_name) LIKE search_fold(:pattern)" : "";
+        return jdbc.sql("SELECT kind, ext_id, name, icon_media_id FROM " + ContentLocale.ref()
+                        + " WHERE game_id = :game AND (search_fold(name) LIKE search_fold(:pattern)" + original
                         + " OR search_fold(ext_id) LIKE search_fold(:pattern))" + filter
                         + " ORDER BY (search_fold(name) = search_fold(:exact)) DESC, name, kind LIMIT :limit")
                 .params(params)
@@ -249,7 +253,7 @@ public class ReferenceService {
                 FROM content_reference r
                 JOIN (VALUES %s) AS s(kind, ext_id) ON r.source_kind = s.kind AND r.source_ext_id = s.ext_id
                 LEFT JOIN LATERAL (
-                    SELECT x.kind, x.name, x.icon_media_id FROM content_ref x
+                    SELECT x.kind, x.name, x.icon_media_id FROM %s x
                     WHERE x.game_id = r.game_id AND x.ext_id = r.target_ext_id
                       AND (r.target_kind IS NULL OR x.kind = r.target_kind)
                     ORDER BY x.kind
@@ -258,7 +262,7 @@ public class ReferenceService {
                 LEFT JOIN entity e ON c.kind = 'entity' AND e.game_id = r.game_id AND e.ext_id = r.target_ext_id
                 WHERE r.game_id = :game
                 ORDER BY r.target_kind NULLS FIRST, r.target_ext_id
-                """.formatted(values))
+                """.formatted(values, ContentLocale.ref()))
                 .params(params)
                 .query((rs, rowNum) -> new ResolvedReference(rs.getString("target_kind"), rs.getString("target_ext_id"),
                         rs.getString("resolved_kind"), rs.getString("name"), rs.getString("icon_media_id"),
@@ -274,12 +278,12 @@ public class ReferenceService {
                        max(c.name) AS name, max(c.icon_media_id) AS icon_media_id,
                        bool_or(c.ext_id IS NOT NULL) AS registered
                 FROM recipe_station s
-                LEFT JOIN content_ref c ON c.game_id = s.game_id AND c.kind = s.station_kind
+                LEFT JOIN %s c ON c.game_id = s.game_id AND c.kind = s.station_kind
                                        AND c.ext_id = s.station_ext_id
                 WHERE s.game_id = :game
                 GROUP BY s.station_kind, s.station_ext_id
                 ORDER BY coalesce(max(c.name), s.station_ext_id), s.station_ext_id
-                """)
+                """.formatted(ContentLocale.ref()))
                 .param("game", gameId)
                 .query((rs, rowNum) -> new RecipeStation(rs.getString("station_kind"), rs.getString("station_ext_id"),
                         rs.getString("name"), rs.getString("icon_media_id"), rs.getBoolean("registered"),

@@ -24,6 +24,7 @@ import org.springframework.stereotype.Service;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.paradoxbh.gameplannerserver.common.ApiException;
 import com.paradoxbh.gameplannerserver.common.TextFold;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.ExtIds;
 import com.paradoxbh.gameplannerserver.content.model.ContentPage;
 import com.paradoxbh.gameplannerserver.content.model.Reference;
@@ -1153,10 +1154,10 @@ public class CraftingService {
             return names;
         }
         jdbc.sql("""
-                SELECT kind, ext_id, name, icon_media_id FROM content_ref
+                SELECT kind, ext_id, name, icon_media_id FROM %s
                 WHERE game_id = :game AND ext_id IN (:ids)
                 ORDER BY ext_id, kind
-                """)
+                """.formatted(ContentLocale.ref()))
                 .param("game", gameId).param("ids", ids)
                 .query(rs -> {
                     names.computeIfAbsent(rs.getString("ext_id"), key -> new ArrayList<>())

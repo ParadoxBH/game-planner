@@ -11,6 +11,7 @@ import { RoutesPage } from "./RoutesPage";
 import { theme } from "./theme/theme";
 import { EventFilterProvider } from "./context/EventFilterContext";
 import { queryClient } from "./api/queryClient";
+import { APP_BASE } from "./i18n/current";
 import { HoverPreview } from "./components/preview/HoverPreview";
 
 function App() {
@@ -19,8 +20,8 @@ function App() {
       <ThemeProvider theme={theme}>
         <CssBaseline /> {/* Reseta o CSS padrão do navegador */}
         <EventFilterProvider>
-          {/* basename = base do Vite: "/" em produção, "/game-planner/" no dev local. */}
-          <BrowserRouter basename={import.meta.env.BASE_URL}>
+          {/* basename = base do Vite com o idioma: "/pt-br/" em produção, "/game-planner/pt-br/" no dev local. */}
+          <BrowserRouter basename={APP_BASE}>
             <RoutesPage />
             <HoverPreview />
           </BrowserRouter>

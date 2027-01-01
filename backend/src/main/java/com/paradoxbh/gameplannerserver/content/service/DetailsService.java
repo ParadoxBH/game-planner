@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
 import com.paradoxbh.gameplannerserver.content.ContentKind;
+import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.ExtIds;
 import com.paradoxbh.gameplannerserver.content.model.ContentDocument;
 import com.paradoxbh.gameplannerserver.content.model.ContentPage;
@@ -180,10 +181,10 @@ public class DetailsService {
         jdbc.sql("""
                 SELECT m.category_ext_id, m.kind, m.ext_id, c.name, c.icon_media_id
                 FROM content_category m
-                JOIN content_ref c ON c.game_id = m.game_id AND c.kind = m.kind AND c.ext_id = m.ext_id
+                JOIN %s c ON c.game_id = m.game_id AND c.kind = m.kind AND c.ext_id = m.ext_id
                 WHERE m.game_id = :game AND m.category_ext_id IN (:categories) AND m.kind IN ('item', 'entity')
                 ORDER BY m.category_ext_id, c.name, m.ext_id
-                """)
+                """.formatted(ContentLocale.ref()))
                 .param("game", gameId).param("categories", categories)
                 .query(rs -> {
                     members.get(rs.getString("category_ext_id")).add(new ResolvedReference(rs.getString("kind"),

@@ -2,6 +2,8 @@ import { API_BASE_URL } from "./config";
 import { ApiError } from "./ApiError";
 import { session } from "./session";
 import { serverStatus } from "./serverStatus";
+import { LOCALE } from "../i18n/current";
+import { isLocalizedRead, withLang } from "../i18n/locales";
 
 type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -11,6 +13,8 @@ export interface RequestOptions {
   /** false nas rotas que não levam token, como login e cadastro. */
   authenticated?: boolean;
   signal?: AbortSignal;
+  /** true para ler o texto como foi cadastrado, sem traduzir para o idioma da página: o que se vai editar. */
+  original?: boolean;
 }
 
 /**
@@ -35,7 +39,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 }
 
 async function send(path: string, options: RequestOptions, token?: string): Promise<Response> {
-  const { method = "GET", body, signal } = options;
+  const { method = "GET", body, signal, original = false } = options;
+  const address = !original && isLocalizedRead(method, path) ? withLang(path, LOCALE.code) : path;
 
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -50,7 +55,7 @@ async function send(path: string, options: RequestOptions, token?: string): Prom
   }
 
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(`${API_BASE_URL}${address}`, {
       method,
       headers,
       body: payload,
