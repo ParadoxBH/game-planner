@@ -1,6 +1,7 @@
 package com.paradoxbh.gameplannerserver.identity.web;
 
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.springframework.http.HttpStatus;
@@ -15,7 +16,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
+import com.paradoxbh.gameplannerserver.content.ContentLocale.Term;
 import com.paradoxbh.gameplannerserver.content.ExtIds;
+import com.paradoxbh.gameplannerserver.content.store.TermTranslations;
 import com.paradoxbh.gameplannerserver.identity.domain.GameRarity;
 import com.paradoxbh.gameplannerserver.identity.repo.GameRarityRepository;
 import com.paradoxbh.gameplannerserver.identity.service.GameAccess;
@@ -29,17 +32,23 @@ public class GameRarityController {
 
     private final GameRarityRepository rarities;
     private final GameAccess access;
+    private final TermTranslations terms;
 
-    public GameRarityController(GameRarityRepository rarities, GameAccess access) {
+    public GameRarityController(GameRarityRepository rarities, GameAccess access, TermTranslations terms) {
         this.rarities = rarities;
         this.access = access;
+        this.terms = terms;
     }
 
     @GetMapping
     @Transactional(readOnly = true)
     public List<RarityResponse> list(@PathVariable String gameId) {
         access.requireReadable(gameId);
-        return rarities.findByGameIdOrderByOrdinal(gameId).stream().map(RarityResponse::of).toList();
+        Map<String, String> names = terms.of(gameId, Term.RARITY);
+        return rarities.findByGameIdOrderByOrdinal(gameId).stream()
+                .map(rarity -> new RarityResponse(rarity.getCode(),
+                        names.getOrDefault(rarity.getCode(), rarity.getName()), rarity.getColor(), rarity.getOrdinal()))
+                .toList();
     }
 
     @PutMapping("/{code}")

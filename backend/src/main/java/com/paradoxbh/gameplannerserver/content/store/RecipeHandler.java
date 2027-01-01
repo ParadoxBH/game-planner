@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import com.paradoxbh.gameplannerserver.content.ContentKind;
+import com.paradoxbh.gameplannerserver.content.ContentLocale.Term;
 import com.paradoxbh.gameplannerserver.content.ContentLocale;
 import com.paradoxbh.gameplannerserver.content.model.ContentMeta;
 import com.paradoxbh.gameplannerserver.content.model.RecipeDocument;
@@ -119,14 +120,20 @@ public class RecipeHandler extends AbstractContentHandler<RecipeDocument, Recipe
 
     @Override
     protected Parts loadChildren(String gameId, List<String> extIds) {
+        Map<String, String> unlockTexts = new TermTranslations(jdbc).of(gameId, Term.UNLOCK);
         return new Parts(
                 children.load(STATIONS, gameId, extIds,
                         row -> new RecipeStation(Rows.string(row, "station_kind"), Rows.string(row, "station_ext_id"),
                                 Rows.integer(row, "level"))),
                 children.load(INPUTS, gameId, extIds, ChildMappers::requirement),
                 children.load(OUTPUTS, gameId, extIds, RecipeHandler::output),
-                children.load(UNLOCK, gameId, extIds, ChildMappers::unlock),
+                children.load(UNLOCK, gameId, extIds, row -> translated(ChildMappers.unlock(row), unlockTexts)),
                 children.load(MODIFIERS, gameId, extIds, RecipeHandler::modifier));
+    }
+
+    private static RecipeUnlock translated(RecipeUnlock unlock, Map<String, String> texts) {
+        return unlock.value() == null ? unlock
+                : new RecipeUnlock(unlock.type(), unlock.target(), texts.getOrDefault(unlock.value(), unlock.value()));
     }
 
     @Override

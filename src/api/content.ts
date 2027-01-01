@@ -738,6 +738,8 @@ export interface AttributeDefinition {
   ordinal: number;
   /** Atributo que este aumenta a cada nível do item (damage_per_level_slash → damage_slash); nulo, nenhum. */
   levelIncrementOf: string | null;
+  /** Valores de texto no idioma da página, pelo valor gravado; só os que têm tradução. Filtro e edição usam o gravado. */
+  valueLabels?: Record<string, string>;
 }
 
 /** Uma chave de atributo usada no jogo, definida ou não: quantos itens e entidades a têm e se todo valor é número. */
@@ -986,8 +988,8 @@ export const gameApi = {
     return apiRequest<GameInfo>(gamePath(gameId), { signal });
   },
 
-  rarities(gameId: string, signal?: AbortSignal) {
-    return apiRequest<Rarity[]>(`${gamePath(gameId)}/rarities`, { signal });
+  rarities(gameId: string, signal?: AbortSignal, original = false) {
+    return apiRequest<Rarity[]>(`${gamePath(gameId)}/rarities`, { signal, original });
   },
 
   /** Cria o jogo; só platform_admin. Quem cria vira owner dele. */
@@ -1011,8 +1013,8 @@ export const gameApi = {
   },
 
   /** Layouts do filtro do mapa: o do jogo (`default`) e os de mapas específicos. */
-  mapLayouts(gameId: string, signal?: AbortSignal) {
-    return apiRequest<MapFilterLayout[]>(`${gamePath(gameId)}/map-layouts`, { signal });
+  mapLayouts(gameId: string, signal?: AbortSignal, original = false) {
+    return apiRequest<MapFilterLayout[]>(`${gamePath(gameId)}/map-layouts`, { signal, original });
   },
 
   putMapLayout(gameId: string, scope: string, nodes: LayoutNode[]) {
@@ -1026,8 +1028,8 @@ export const gameApi = {
     return apiRequest<void>(`${gamePath(gameId)}/map-layouts/${encodeURIComponent(scope)}`, { method: "DELETE" });
   },
 
-  attributes(gameId: string, signal?: AbortSignal) {
-    return apiRequest<AttributeDefinition[]>(`${gamePath(gameId)}/attributes`, { signal });
+  attributes(gameId: string, signal?: AbortSignal, original = false) {
+    return apiRequest<AttributeDefinition[]>(`${gamePath(gameId)}/attributes`, { signal, original });
   },
 
   attributeUsage(gameId: string, signal?: AbortSignal) {

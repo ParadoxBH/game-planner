@@ -34,7 +34,9 @@ import org.springframework.stereotype.Service;
 import com.paradoxbh.gameplannerserver.common.ApiException;
 import com.paradoxbh.gameplannerserver.content.ContentKind;
 import com.paradoxbh.gameplannerserver.content.ContentLocale;
+import com.paradoxbh.gameplannerserver.content.ContentLocale.Term;
 import com.paradoxbh.gameplannerserver.content.store.ContentHandler;
+import com.paradoxbh.gameplannerserver.content.store.TermTranslations;
 import com.paradoxbh.gameplannerserver.identity.repo.GameRarityRepository;
 import com.paradoxbh.gameplannerserver.identity.service.GameAccess;
 import com.paradoxbh.gameplannerserver.query.ListingFilter;
@@ -114,15 +116,17 @@ public class ListingFilterService {
 
     private final GameAccess access;
     private final JdbcClient jdbc;
+    private final TermTranslations terms;
     private final ReferenceService references;
     private final GameRarityRepository rarities;
     private final Map<ContentKind, ContentHandler<?>> handlers = new EnumMap<>(ContentKind.class);
     private final Map<ContentKind, List<Spec>> specs = new EnumMap<>(ContentKind.class);
 
-    public ListingFilterService(GameAccess access, JdbcClient jdbc, ReferenceService references,
+    public ListingFilterService(GameAccess access, JdbcClient jdbc, TermTranslations terms, ReferenceService references,
                                 GameRarityRepository rarities, List<ContentHandler<?>> handlers) {
         this.access = access;
         this.jdbc = jdbc;
+        this.terms = terms;
         this.references = references;
         this.rarities = rarities;
         handlers.forEach(handler -> this.handlers.put(handler.kind(), handler));
@@ -270,7 +274,10 @@ public class ListingFilterService {
     private Spec attributes(ContentKind kind) {
         return new Spec(new ListingFilter("attr", "Atributo", Display.ATTRIBUTE, "attribute", null, "attribute", null,
                 null, List.of()),
-                gameId -> jdbc.sql("""
+                gameId -> {
+                    Map<String, String> labels = terms.of(gameId, Term.ATTRIBUTE);
+                    Map<String, String> groups = terms.of(gameId, Term.ATTRIBUTE_GROUP);
+                    return jdbc.sql("""
                         SELECT a.key, count(*) AS total, bool_and(a.value_num IS NOT NULL) AS all_numbers,
                                max(d.label) AS label, max(d.group_label) AS group_label, max(d.unit) AS unit,
                                max(d.data_type) AS data_type, min(d.ordinal) AS ordinal
@@ -285,20 +292,30 @@ public class ListingFilterService {
                         .query((rs, rowNum) -> {
                             String type = rs.getString("data_type");
                             boolean numeric = type == null ? rs.getBoolean("all_numbers") : type.equals("number");
-                            return new Option(rs.getString("key"), labelOr(rs.getString("label"), rs.getString("key")),
+                            return new Option(rs.getString("key"), labelOr(
+                                    labels.getOrDefault(rs.getString("key"), rs.getString("label")), rs.getString("key")),
                                     null, rs.getLong("total"), null, null, null,
-                                    new ListingFilter.AttributeInfo(rs.getString("group_label"), rs.getString("unit"),
+                                    new ListingFilter.AttributeInfo(groupLabel(rs.getString("group_label"), groups), rs.getString("unit"),
                                             numeric));
                         })
-                        .list());
+                        .list();
+                });
+    }
+
+    private static String groupLabel(String group, Map<String, String> translated) {
+        return group == null ? null : translated.getOrDefault(group, group);
     }
 
     private Spec rarity() {
         return new Spec(new ListingFilter("rarity", "Raridade", Display.SELECT, null, null, "rarity", null, null,
                 List.of()),
-                gameId -> rarities.findByGameIdOrderByOrdinal(gameId).stream()
-                        .map(rarity -> Option.of(rarity.getCode(), rarity.getName()))
-                        .toList());
+                gameId -> {
+                    Map<String, String> names = terms.of(gameId, Term.RARITY);
+                    return rarities.findByGameIdOrderByOrdinal(gameId).stream()
+                            .map(rarity -> Option.of(rarity.getCode(),
+                                    names.getOrDefault(rarity.getCode(), rarity.getName())))
+                            .toList();
+                });
     }
 
     /**

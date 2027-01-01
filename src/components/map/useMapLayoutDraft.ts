@@ -11,7 +11,7 @@ export type PreviewOccupant = LayoutOccupant & { name: string | null; iconMediaI
  * (aba do "Editar mapa"). Mapa sem layout próprio usa o do jogo até alguém pedir um layout só dele.
  */
 export function useMapLayoutDraft(gameId: string, scope: string) {
-  const layouts = useMapLayouts(gameId);
+  const layouts = useMapLayouts(gameId, { original: true });
   const writes = useMapLayoutWrites(gameId);
   const [nodes, setNodes] = useState<LayoutNode[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);

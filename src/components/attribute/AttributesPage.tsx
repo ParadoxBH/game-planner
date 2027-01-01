@@ -64,7 +64,7 @@ function DeleteAttributeDialog({ gameId, row, onClose }: { gameId: string; row: 
 }
 
 function AttributesPanel({ gameId }: { gameId: string }) {
-  const definitions = useAttributeDefinitions(gameId);
+  const definitions = useAttributeDefinitions(gameId, { original: true });
   const usage = useAttributeUsage(gameId);
   const [search, setSearch] = useState("");
   // undefined: formulário fechado; null: criando.
@@ -77,12 +77,6 @@ function AttributesPanel({ gameId }: { gameId: string }) {
     (usage.data ?? []).forEach((entry) => byKey.set(entry.key, { ...(byKey.get(entry.key) ?? { key: entry.key }), usage: entry }));
     return [...byKey.values()];
   }, [definitions.data, usage.data]);
-
-  const groups = useMemo(
-    () => [...new Set((definitions.data ?? []).flatMap((definition) => (definition.group ? [definition.group] : [])))].sort(),
-    [definitions.data],
-  );
-  const defined = useMemo(() => new Set((definitions.data ?? []).map((definition) => definition.key)), [definitions.data]);
 
   const term = search.trim().toLowerCase();
   const visible = term
@@ -230,7 +224,7 @@ function AttributesPanel({ gameId }: { gameId: string }) {
         </Stack>
       )}
       {editing !== undefined && (
-        <AttributeFormDialog gameId={gameId} row={editing} groups={groups} defined={defined} onClose={() => setEditing(undefined)} />
+        <AttributeFormDialog gameId={gameId} row={editing} onClose={() => setEditing(undefined)} />
       )}
       {deleting && <DeleteAttributeDialog gameId={gameId} row={deleting} onClose={() => setDeleting(null)} />}
     </StyledContainer>

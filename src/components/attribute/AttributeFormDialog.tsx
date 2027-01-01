@@ -10,14 +10,28 @@ export interface AttributeFormDialogProps {
   gameId: string;
   /** A chave a definir ou editar; null, criando uma nova. Montado só enquanto aberto. */
   row: AttributeRow | null;
-  /** Grupos que já existem, para sugerir. */
-  groups: string[];
-  /** Chaves com definição: criar uma delas substituiria a existente. */
-  defined: Set<string>;
   onClose: () => void;
 }
 
-export function AttributeFormDialog({ gameId, row, groups, defined, onClose }: AttributeFormDialogProps) {
+/** Cria ou edita uma definição. Parte sempre do texto original: a da tela pode estar traduzida, e salvar a gravaria por cima. */
+export function AttributeFormDialog({ gameId, row, onClose }: AttributeFormDialogProps) {
+  const originals = useAttributeDefinitions(gameId, { original: true });
+  if (originals.data) {
+    const original = row && { ...row, definition: originals.data.find((definition) => definition.key === row.key) };
+    return <AttributeFormFields gameId={gameId} row={original} definitions={originals.data} onClose={onClose} />;
+  }
+  return (
+    <StyledDialog open modal onClose={onClose} title="Abrindo..." maxWidth="sm">
+      <Stack alignItems="center" sx={{ py: 6 }}>
+        {originals.isError ? <Alert severity="error">{describeError(originals.error)}</Alert> : <CircularProgress color="primary" />}
+      </Stack>
+    </StyledDialog>
+  );
+}
+
+function AttributeFormFields({ gameId, row, definitions, onClose }: AttributeFormDialogProps & { definitions: AttributeDefinition[] }) {
+  /** Grupos que já existem, para sugerir. */
+  const groups = useMemo(() => [...new Set(definitions.flatMap((known) => (known.group ? [known.group] : [])))].sort(), [definitions]);
   const creating = row === null;
   const definition = row?.definition;
   const usage = row?.usage;
@@ -32,23 +46,23 @@ export function AttributeFormDialog({ gameId, row, groups, defined, onClose }: A
   const [ordinal, setOrdinal] = useState(String(definition?.ordinal ?? 0));
   const [levelIncrementOf, setLevelIncrementOf] = useState<string | null>(definition?.levelIncrementOf ?? null);
   const { put } = useAttributeWrites(gameId);
-  const definitions = useAttributeDefinitions(gameId);
   const usages = useAttributeUsage(gameId);
 
   // Atributos numéricos do jogo (definidos como número, ou sem definição e só com números), menos este.
   const numericKeys = useMemo(() => {
     const labels = new Map<string, string>();
-    for (const candidate of definitions.data ?? []) {
+    for (const candidate of definitions) {
       if (candidate.dataType === "number") labels.set(candidate.key, candidate.label);
     }
     for (const candidate of usages.data ?? []) {
-      if (candidate.numeric && !(definitions.data ?? []).some((known) => known.key === candidate.key)) labels.set(candidate.key, candidate.key);
+      if (candidate.numeric && !definitions.some((known) => known.key === candidate.key)) labels.set(candidate.key, candidate.key);
     }
     labels.delete(key.trim());
     return labels;
-  }, [definitions.data, usages.data, key]);
+  }, [definitions, usages.data, key]);
 
-  const duplicate = creating && defined.has(key.trim());
+  // Criar uma chave que já tem definição substituiria a existente.
+  const duplicate = creating && definitions.some((known) => known.key === key.trim());
   const ordinalValid = /^-?\d+$/.test(ordinal.trim());
   const valid = key.trim() !== "" && label.trim() !== "" && !duplicate && ordinalValid;
   // Com definição, o servidor confere cada valor gravado: número sobre valores de texto faz o salvar desses itens falhar.

@@ -7,9 +7,9 @@ export function attributeName(key: string, definition?: AttributeDefinition): st
 
 const NUMBER = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
-/** Valor com unidade: 26 → "26", 1.5 com kg → "1,5 kg", true → "sim". */
+/** Valor com unidade: 26 → "26", 1.5 com kg → "1,5 kg", true → "sim"; texto, no idioma da página. */
 export function formatAttributeValue(value: AttributeValue, definition?: AttributeDefinition): string {
-  const shown = typeof value === "boolean" ? (value ? "sim" : "não") : typeof value === "number" ? NUMBER.format(value) : value;
+  const shown = typeof value === "boolean" ? (value ? "sim" : "não") : typeof value === "number" ? NUMBER.format(value) : (definition?.valueLabels?.[value] ?? value);
   return definition?.unit ? `${shown} ${definition.unit}` : shown;
 }
 

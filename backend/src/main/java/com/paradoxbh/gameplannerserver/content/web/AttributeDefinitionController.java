@@ -106,7 +106,7 @@ public class AttributeDefinitionController {
             }
         }
         return new AttributeDefinition(validKey, request.label().strip(), request.dataType(), blankToNull(request.unit()),
-                blankToNull(request.group()), request.ordinal() == null ? 0 : request.ordinal(), increments);
+                blankToNull(request.group()), request.ordinal() == null ? 0 : request.ordinal(), increments, null);
     }
 
     private static String blankToNull(String value) {

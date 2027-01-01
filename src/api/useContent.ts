@@ -308,20 +308,25 @@ export function useGame(gameId: string | undefined) {
   });
 }
 
-export function useRarities(gameId: string | undefined) {
+interface TextOptions {
+  /** true nas telas que editam: o texto como foi cadastrado, e não no idioma da página. */
+  original?: boolean;
+}
+
+export function useRarities(gameId: string | undefined, { original = false }: TextOptions = {}) {
   return useQuery({
-    queryKey: ["game", gameId, "rarities"],
-    queryFn: ({ signal }) => gameApi.rarities(gameId!, signal),
+    queryKey: ["game", gameId, "rarities", ...(original ? ["original"] : [])],
+    queryFn: ({ signal }) => gameApi.rarities(gameId!, signal, original),
     enabled: Boolean(gameId),
     staleTime: RARELY_CHANGES,
   });
 }
 
 /** Layouts do filtro do mapa do jogo; quem escolhe o do mapa é resolveLayout. */
-export function useMapLayouts(gameId: string | undefined) {
+export function useMapLayouts(gameId: string | undefined, { original = false }: TextOptions = {}) {
   return useQuery({
-    queryKey: ["game", gameId, "map-layouts"],
-    queryFn: ({ signal }) => gameApi.mapLayouts(gameId!, signal),
+    queryKey: ["game", gameId, "map-layouts", ...(original ? ["original"] : [])],
+    queryFn: ({ signal }) => gameApi.mapLayouts(gameId!, signal, original),
     enabled: Boolean(gameId),
     staleTime: RARELY_CHANGES,
   });
@@ -343,10 +348,10 @@ export function useMapLayoutWrites(gameId: string) {
   };
 }
 
-export function useAttributeDefinitions(gameId: string | undefined) {
+export function useAttributeDefinitions(gameId: string | undefined, { original = false }: TextOptions = {}) {
   return useQuery({
-    queryKey: ["game", gameId, "attributes"],
-    queryFn: ({ signal }) => gameApi.attributes(gameId!, signal),
+    queryKey: ["game", gameId, "attributes", ...(original ? ["original"] : [])],
+    queryFn: ({ signal }) => gameApi.attributes(gameId!, signal, original),
     enabled: Boolean(gameId),
     staleTime: RARELY_CHANGES,
   });

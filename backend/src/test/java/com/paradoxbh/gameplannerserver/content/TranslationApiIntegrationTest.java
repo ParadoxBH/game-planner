@@ -113,6 +113,56 @@ class TranslationApiIntegrationTest extends ContentApiTest {
         }
     }
 
+    /** O site é em português: sem tradução em pt-BR vale o original, mesmo havendo a inglesa. */
+    @Test
+    void portugueseFallsBackToTheOriginalAndNotToEnglish() throws Exception {
+        mvc.perform(get(GAME + "/categories/criaturas?lang=pt-BR", game)).andExpect(jsonPath("$.name").value("Criaturas"));
+        mvc.perform(get(GAME + "/search?q=criaturas&lang=pt-BR", game)).andExpect(jsonPath("$[0].name").value("Criaturas"));
+        mvc.perform(get(GAME + "/search?q=criaturas&lang=de", game)).andExpect(jsonPath("$[0].name").value("Creatures"));
+    }
+
+    @Test
+    void translatesAttributesRaritiesUnlocksAndMapFilter() throws Exception {
+        write("/attributes", "[ { 'key': 'classe', 'label': 'Classe', 'dataType': 'text', 'group': 'Geral' } ]");
+        send(put(GAME + "/rarities/rare", game), "editor", json("{ 'name': 'Rare', 'color': '#3698FD' }"))
+                .andExpect(status().isOk());
+        send(put(GAME + "/items/gold", game), "editor",
+                json("{ 'name': 'Gold', 'rarityCode': 'rare', 'attributes': { 'classe': 'Mage, Priest' } }")).andExpect(status().isOk());
+        send(put(GAME + "/recipes/r-plan", game), "editor", json("{ 'outputs': [ { 'target': { 'kind': 'item', 'extId': 'gold' },"
+                + " 'amount': 1 } ], 'unlock': [ { 'type': 'skill', 'value': 'Blacksmith 3' } ] }")).andExpect(status().is2xxSuccessful());
+        translate("en", "[ { 'kind': 'attribute', 'extId': 'classe', 'name': 'Class' },"
+                + " { 'kind': 'attribute_group', 'extId': 'Geral', 'name': 'General' } ]");
+        translate("de", "[ { 'kind': 'attribute', 'extId': 'classe', 'name': 'Klasse' },"
+                + " { 'kind': 'attribute_value', 'extId': 'classe=Mage, Priest', 'name': 'Magier, Priester' },"
+                + " { 'kind': 'rarity', 'extId': 'rare', 'name': 'Selten' },"
+                + " { 'kind': 'unlock', 'extId': 'Blacksmith 3', 'name': 'Schmied 3' } ]");
+
+        mvc.perform(get(GAME + "/attributes?lang=de", game))
+                .andExpect(jsonPath("$[0].label").value("Klasse")).andExpect(jsonPath("$[0].group").value("General"))
+                .andExpect(jsonPath("$[0].valueLabels['Mage, Priest']").value("Magier, Priester"));
+        mvc.perform(get(GAME + "/attributes", game))
+                .andExpect(jsonPath("$[0].label").value("Classe")).andExpect(jsonPath("$[0].valueLabels").doesNotExist());
+        mvc.perform(get(GAME + "/rarities?lang=de", game)).andExpect(jsonPath("$[0].name").value("Selten"));
+        mvc.perform(get(GAME + "/recipes/r-plan?lang=de", game)).andExpect(jsonPath("$.unlock[0].value").value("Schmied 3"));
+        mvc.perform(get(GAME + "/recipes/r-plan", game)).andExpect(jsonPath("$.unlock[0].value").value("Blacksmith 3"));
+        // O valor do documento continua o gravado: é por ele que se filtra.
+        mvc.perform(get(GAME + "/items/gold?lang=de", game)).andExpect(jsonPath("$.attributes.classe").value("Mage, Priest"));
+        mvc.perform(get(GAME + "/items/query/filters?lang=de", game))
+                .andExpect(jsonPath("$.filters[?(@.key == 'rarity')].options[0].label").value("Selten"))
+                .andExpect(jsonPath("$.filters[?(@.key == 'attr')].options[0].label").value("Klasse"))
+                .andExpect(jsonPath("$.filters[?(@.key == 'attr')].options[0].attribute.group").value("General"));
+
+        send(put(GAME + "/map-layouts/default", game), "moderador", json("{ 'nodes': [ { 'id': 'a', 'label': 'Locais',"
+                + " 'children': [ { 'id': 'b', 'label': 'Báus' } ] } ] }")).andExpect(status().isOk());
+        translate("de", "[ { 'kind': 'map_filter', 'extId': 'Báus', 'name': 'Truhen' } ]");
+        mvc.perform(get(GAME + "/map-layouts?lang=de", game))
+                .andExpect(jsonPath("$[0].nodes[0].label").value("Locais"))
+                .andExpect(jsonPath("$[0].nodes[0].children[0].label").value("Truhen"));
+
+        send(put(GAME + "/translations/de", game), "editor", json("[ { 'kind': 'unlock', 'extId': ' ', 'name': 'x' } ]"))
+                .andExpect(status().isBadRequest());
+    }
+
     private MockHttpServletRequestBuilder named(String operator, String term) {
         return post(GAME + "/items/query", game)
                 .param("lang", "pt-BR").contentType(MediaType.APPLICATION_JSON)

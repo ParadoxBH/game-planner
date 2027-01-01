@@ -30,12 +30,12 @@ class ListingFilterServiceTest {
 
     @Test
     void everyDeclaredFilterMatchesTheFieldsOfItsListing() {
-        assertThatCode(() -> new ListingFilterService(null, null, null, null, HANDLERS)).doesNotThrowAnyException();
+        assertThatCode(() -> new ListingFilterService(null, null, null, null, null, HANDLERS)).doesNotThrowAnyException();
     }
 
     @Test
     void refusesToStartWhenAFilterHasNoListing() {
-        assertThatThrownBy(() -> new ListingFilterService(null, null, null, null, List.of(new ItemHandler(null, null))))
+        assertThatThrownBy(() -> new ListingFilterService(null, null, null, null, null, List.of(new ItemHandler(null, null))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("entities.category");
     }

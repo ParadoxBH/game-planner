@@ -767,9 +767,13 @@ mas é leitura: aberta sem login como os `GET`, e fora do rate limit de escrita.
 
 **Idioma.** Toda leitura do conteúdo de um jogo aceita `?lang=` (`en`, `pt-BR`, `de`, `es`, `fr`, `ja`, `ko`, `pl`, `ru`,
 `zh`; outro valor é 400). Nome, resumo e descrição saem no idioma pedido, ou em `en`, ou como foram cadastrados, nessa
-ordem; busca, filtro por nome e ordenação usam o nome traduzido, e a busca também acha pelo original. Exceção: a busca de
+ordem (em `pt-BR`, o idioma do site, sem passar pelo `en`); busca, filtro por nome e ordenação usam o nome traduzido, e a busca também acha pelo original. Exceção: a busca de
 `crafting-profits` olha só o nome mostrado. Os textos ficam em `content_translation`, à parte do documento, então
 **o que se vai editar é lido sem `lang`**: o `PUT` troca o documento inteiro e gravaria a tradução no lugar do original.
+
+Títulos que não são conteúdo usam a mesma tabela com `kind` próprio: `attribute`, `attribute_group`, `attribute_value`
+(`extId` = `chave=valor`), `rarity`, `unlock` e `map_filter` (ver `ContentLocale.Term`). O valor de atributo no documento
+não muda de idioma, porque é por ele que se filtra: a tradução para exibir vem em `valueLabels` de `/attributes?lang=`.
 
 `GET /api/v1/games/{game}/translations` diz os idiomas que o jogo tem. No site o idioma é o primeiro trecho do endereço
 (`/pt-br/game/farever`, ver `src/i18n`); endereço sem idioma abre no último escolhido, ou em português.

@@ -1,7 +1,9 @@
 package com.paradoxbh.gameplannerserver.content;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import com.paradoxbh.gameplannerserver.common.ApiException;
 
@@ -20,6 +22,36 @@ public final class ContentLocale {
 
     /** Sem tradução no idioma pedido, vale a deste; sem ela, o texto original. */
     private static final String FALLBACK = "en";
+
+    /** O idioma em que o site é escrito: sem tradução nele, o texto original, e não o inglês. */
+    private static final String SITE = "pt-BR";
+
+    /**
+     * Títulos traduzíveis que não são conteúdo. Ficam em content_translation com este código no lugar do tipo; o
+     * ext_id é o que os identifica.
+     */
+    public enum Term {
+        /** Rótulo do atributo; ext_id é a chave. */
+        ATTRIBUTE,
+        /** Seção de atributos; ext_id é o próprio texto. */
+        ATTRIBUTE_GROUP,
+        /** Valor de atributo de texto; ext_id é {@code chave=valor}. */
+        ATTRIBUTE_VALUE,
+        /** Nome da raridade; ext_id é o código. */
+        RARITY,
+        /** Valor de desbloqueio de receita ("Blacksmith 3"); ext_id é o próprio texto. */
+        UNLOCK,
+        /** Nó do filtro do mapa; ext_id é o próprio texto. */
+        MAP_FILTER;
+
+        public String code() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        public static Optional<Term> fromCode(String code) {
+            return Stream.of(values()).filter(term -> term.code().equals(code)).findFirst();
+        }
+    }
 
     private static final ThreadLocal<String> CURRENT = new ThreadLocal<>();
 
@@ -44,6 +76,11 @@ public final class ContentLocale {
         return Optional.ofNullable(CURRENT.get());
     }
 
+    /** O idioma que vale quando falta tradução em {@code locale}; o próprio, se a reserva é o original. */
+    public static String fallback(String locale) {
+        return locale.equals(SITE) ? locale : FALLBACK;
+    }
+
     /** content_ref no idioma da leitura, para usar no FROM. */
     public static String ref() {
         return current().map(locale -> "content_ref_in('" + locale + "')").orElse("content_ref");
@@ -56,7 +93,7 @@ public final class ContentLocale {
     public static String translated(ContentKind kind, String column, String original) {
         return current().map(locale -> "coalesce((SELECT tr." + column + " FROM content_translation tr"
                 + " WHERE tr.game_id = t.game_id AND tr.kind = '" + kind.code() + "' AND tr.ext_id = t.ext_id"
-                + " AND tr.locale IN ('" + locale + "', '" + FALLBACK + "') AND tr." + column + " IS NOT NULL"
+                + " AND tr.locale IN ('" + locale + "', '" + fallback(locale) + "') AND tr." + column + " IS NOT NULL"
                 + " ORDER BY (tr.locale = '" + locale + "') DESC LIMIT 1), " + original + ")").orElse(original);
     }
 }

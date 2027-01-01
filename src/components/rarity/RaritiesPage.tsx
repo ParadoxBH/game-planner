@@ -214,7 +214,7 @@ function DeleteRarityDialog({ gameId, rarity, onClose }: { gameId: string; rarit
 }
 
 function RaritiesPanel({ gameId }: { gameId: string }) {
-  const rarities = useRarities(gameId);
+  const rarities = useRarities(gameId, { original: true });
   const { put } = useRarityWrites(gameId);
   const [search, setSearch] = useState("");
   // undefined: formulário fechado; null: criando.

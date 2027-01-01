@@ -4,10 +4,13 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+
+import com.paradoxbh.gameplannerserver.content.ContentLocale.Term;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
@@ -45,12 +48,16 @@ public class MapFilterLayoutRepository {
     private final JdbcClient jdbc;
     private final JsonMapper json;
 
-    public MapFilterLayoutRepository(JdbcClient jdbc, JsonMapper json) {
+    private final TermTranslations terms;
+
+    public MapFilterLayoutRepository(JdbcClient jdbc, JsonMapper json, TermTranslations terms) {
         this.jdbc = jdbc;
+        this.terms = terms;
         this.json = json;
     }
 
     public List<MapFilterLayout> list(String gameId) {
+        Map<String, String> labels = terms.of(gameId, Term.MAP_FILTER);
         return jdbc.sql("""
                 SELECT l.scope, l.tree::text AS tree, l.updated_at,
                        coalesce(nullif(u.display_name, ''), 'Usuário') AS updated_by
@@ -59,9 +66,17 @@ public class MapFilterLayoutRepository {
                 """)
                 .param("game", gameId)
                 .query((rs, rowNum) -> new MapFilterLayout(rs.getString("scope"),
-                        json.readValue(rs.getString("tree"), NODES), rs.getString("updated_by"),
+                        translated(json.readValue(rs.getString("tree"), NODES), labels), rs.getString("updated_by"),
                         rs.getObject("updated_at", OffsetDateTime.class).toInstant()))
                 .list();
+    }
+
+    private static List<LayoutNode> translated(List<LayoutNode> nodes, Map<String, String> labels) {
+        if (labels.isEmpty() || nodes == null) {
+            return nodes;
+        }
+        return nodes.stream().map(node -> new LayoutNode(node.id(), labels.getOrDefault(node.label(), node.label()),
+                node.iconMediaId(), node.defaultVisible(), node.match(), translated(node.children(), labels))).toList();
     }
 
     public Optional<MapFilterLayout> find(String gameId, String scope) {

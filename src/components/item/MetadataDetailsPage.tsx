@@ -144,10 +144,6 @@ export function MetadataDetailsPage() {
   const { canEdit } = useGameEditor(gameId);
   const usage = useAttributeUsage(canEdit ? gameId : undefined);
   const [editing, setEditing] = useState(false);
-  const groups = useMemo(
-    () => [...new Set((attributes.data ?? []).flatMap((candidate) => (candidate.group ? [candidate.group] : [])))].sort(),
-    [attributes.data],
-  );
 
   // Os filtros são os da listagem da aba: trocar de aba os limpa; a busca continua.
   const changeTab = (next: MetadataTab) => {
@@ -269,8 +265,6 @@ export function MetadataDetailsPage() {
         <AttributeFormDialog
           gameId={gameId}
           row={{ key: attributeKey, definition, usage: usage.data?.find((entry) => entry.key === attributeKey) }}
-          groups={groups}
-          defined={new Set(definitions.keys())}
           onClose={() => setEditing(false)}
         />
       )}

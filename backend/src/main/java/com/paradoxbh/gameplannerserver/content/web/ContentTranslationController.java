@@ -32,6 +32,7 @@ import com.paradoxbh.gameplannerserver.identity.service.GameAccess;
 public class ContentTranslationController {
 
     private static final int MAX_BULK = 2000;
+    private static final int MAX_TERM = 200;
 
     public record BulkResult(int saved) {
     }
@@ -72,10 +73,11 @@ public class ContentTranslationController {
             if (row == null) {
                 throw ApiException.badRequest(path + " não pode ser nulo");
             }
-            if (row.kind() == null || ContentKind.fromCode(row.kind()).isEmpty()) {
+            boolean term = ContentLocale.Term.fromCode(row.kind()).isPresent();
+            if (!term && (row.kind() == null || ContentKind.fromCode(row.kind()).isEmpty())) {
                 throw ApiException.badRequest(path + ".kind inválido: \"" + row.kind() + "\"");
             }
-            String extId = ExtIds.require(row.extId(), path + ".extId");
+            String extId = term ? termId(row, path) : ExtIds.require(row.extId(), path + ".extId");
             if (!seen.add(row.kind() + ":" + extId)) {
                 throw ApiException.badRequest(path + " repetido no lote: " + row.kind() + ":" + extId);
             }
@@ -84,6 +86,18 @@ public class ContentTranslationController {
         }
         translations.replace(gameId, validLocale, valid, currentUser.require().getUsername());
         return new BulkResult(valid.size());
+    }
+
+    /** O que identifica um título pode ser o próprio texto dele, com espaço e acento. */
+    private static String termId(Translation row, String path) {
+        String id = text(row.extId());
+        if (id == null || id.length() > MAX_TERM) {
+            throw ApiException.badRequest(path + ".extId é obrigatório (até " + MAX_TERM + " caracteres)");
+        }
+        if (row.summary() != null || row.description() != null) {
+            throw ApiException.badRequest(path + ": " + row.kind() + " só tem name");
+        }
+        return id;
     }
 
     private static String text(String value) {
