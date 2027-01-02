@@ -21,18 +21,21 @@ namespace GamePlanner.Farever.Source
         private readonly Dictionary<string, Dictionary<string, List<(string Path, string Text)>>> _sheets =
             new Dictionary<string, Dictionary<string, List<(string Path, string Text)>>>();
 
+        public readonly string Locale;
+
         public static Dictionary<string, LangFile> LoadAll(string gameFolder)
         {
             using var pak = new PakFile(Path.Combine(gameFolder, Pak));
             return Locales.ToDictionary(locale => locale, locale =>
             {
                 string entry = "lang/export_" + locale + ".xml";
-                return new LangFile(pak.Read(entry) ?? throw new InvalidDataException(entry + " não está em " + Pak + "."), entry);
+                return new LangFile(locale, pak.Read(entry) ?? throw new InvalidDataException(entry + " não está em " + Pak + "."), entry);
             });
         }
 
-        private LangFile(byte[] xml, string entry)
+        private LangFile(string locale, byte[] xml, string entry)
         {
+            Locale = locale;
             try
             {
                 using var stream = new MemoryStream(xml);
@@ -41,7 +44,7 @@ namespace GamePlanner.Farever.Source
                     var lines = _sheets[(string)sheet.Attribute("name")] = new Dictionary<string, List<(string Path, string Text)>>();
                     foreach (XElement line in sheet.Elements())
                         lines[line.Name.LocalName] = line.Elements().Where(field => field.Elements().All(inner => inner.Name == "br") && !string.IsNullOrWhiteSpace(field.Value))
-                            .Select(field => (field.Name.LocalName, field.Value)).ToList();
+                            .Select(field => (field.Name.LocalName, Text(field))).ToList();
                 }
             }
             catch (XmlException e)
@@ -49,6 +52,10 @@ namespace GamePlanner.Farever.Source
                 throw new InvalidDataException(entry + " em formato inesperado: " + e.Message, e);
             }
         }
+
+        /// <summary>A quebra de linha vem como &lt;br/&gt;.</summary>
+        private static string Text(XElement field) =>
+            string.Concat(field.Nodes().Select(node => node is XElement ? "\n" : (node as XText)?.Value));
 
         public IEnumerable<string> Sheets => _sheets.Keys;
 

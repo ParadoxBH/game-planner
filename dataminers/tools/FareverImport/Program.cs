@@ -278,7 +278,7 @@ namespace GamePlanner.Farever
             Console.WriteLine("  --refresh         busca de novo no MetaForge, mesmo com o cache de menos de um dia");
             Console.WriteLine("  --content         em vez do mapa, criaturas, itens, receitas, ícones e conjuntos, lidos do jogo instalado e somados ao");
             Console.WriteLine("                    que já está no site (--api)");
-            Console.WriteLine("  --translations    em vez do mapa, os nomes do que já está no site (--api) nos idiomas do jogo instalado");
+            Console.WriteLine("  --translations    em vez do mapa, os nomes e as descrições do que já está no site (--api) nos idiomas do jogo instalado");
             Console.WriteLine("  --game-dir <pasta> instalação do Farever (padrão: achada pela Steam)");
             Console.WriteLine("  --upload          além de exportar, envia para a API");
             Console.WriteLine("  --api <url>       endereço da API (padrão: http://localhost:8080)");

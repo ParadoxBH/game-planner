@@ -136,7 +136,7 @@ namespace GamePlanner.Farever.Items
             if (!_site.IsEdited(item))
             {
                 item.Name = name;
-                item.Description = Description(id, line);
+                item.Description = Passage.Join(Passages(id), GameWords.Of(_data.Locale));
                 item.Categories.Clear();
                 item.RarityCode = line.Text("rarity");
                 item.BaseSellPrice = null;
@@ -193,21 +193,16 @@ namespace GamePlanner.Farever.Items
                 ? job.Get("texts")?.Text(field)?.Replace("::item::", Name(craft.Text("item")))
                 : null;
 
-        private string Description(string id, JsonElement line)
+        /// <summary>Os trechos da descrição. Como Name, só usa o banco do jogo.</summary>
+        public IEnumerable<Passage> Passages(string id)
         {
-            var parts = new List<string>();
-            void Add(string text)
-            {
-                if (!string.IsNullOrWhiteSpace(text)) parts.Add(text);
-            }
-            if (_recipes.TryGetValue(id, out JsonElement craft)) Add(RecipeText(craft, "recipeDesc"));
-            if (!NamedInDescription(line)) Add(_text.Item(line, "desc"));
-            Add(_text.Item(line, "flavorDesc"));
-            List<string> skills = line.Items("skills").Select(skill => skill.Text("skill"))
-                .Where(skill => _text.SkillName(skill) != null)
-                .Select(skill => "• " + _text.SkillName(skill) + (_text.Skill(skill) is { } text ? ": " + text : "")).ToList();
-            if (skills.Count > 0) parts.Add("Skills:\n" + string.Join("\n", skills));
-            return parts.Count == 0 ? null : string.Join("\n\n", parts);
+            if (!_items.TryGetValue(id, out JsonElement line)) return Enumerable.Empty<Passage>();
+            var texts = new List<Passage>();
+            if (_recipes.TryGetValue(id, out JsonElement craft)) texts.Add(new Passage("recipeDesc", RecipeText(craft, "recipeDesc")));
+            if (!NamedInDescription(line)) texts.Add(new Passage("desc", _text.Item(line, "desc")));
+            texts.Add(new Passage("flavorDesc", _text.Item(line, "flavorDesc")));
+            return texts.Where(text => !string.IsNullOrWhiteSpace(text.Text))
+                .Concat(line.Items("skills").Select(skill => _text.SkillPassage(skill.Text("skill"))).OfType<Passage>());
         }
 
         /// <summary>

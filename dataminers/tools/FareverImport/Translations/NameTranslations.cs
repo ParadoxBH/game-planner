@@ -14,7 +14,8 @@ using GamePlanner.Farever.Source;
 namespace GamePlanner.Farever.Translations
 {
     /// <summary>
-    /// Nomes do site nos idiomas do jogo; os títulos em volta deles são de TitleTranslations. O conteúdo é casado pelo nome em inglês que tem no site: o que foi renomeado
+    /// Nomes do site nos idiomas do jogo; os títulos em volta deles são de TitleTranslations, e as descrições, de
+    /// DescriptionTranslations. O conteúdo é casado pelo nome em inglês que tem no site: o que foi renomeado
     /// lá, ou nomeado por nós em português, não é nome do jogo e fica sem tradução.
     /// </summary>
     public sealed class NameTranslations
@@ -24,9 +25,9 @@ namespace GamePlanner.Farever.Translations
 
         private sealed class Translation : IJsonWritable
         {
-            public string Kind, ExtId, Name;
+            public string Kind, ExtId, Name, Description;
 
-            public void WriteJson(JsonWriter w) => w.BeginObject().Field("kind", Kind).Field("extId", ExtId).Field("name", Name).EndObject();
+            public void WriteJson(JsonWriter w) => w.BeginObject().Field("kind", Kind).Field("extId", ExtId).Field("name", Name).Field("description", Description).EndObject();
         }
 
         /// <summary>Recurso e tipo na API, e as planilhas do jogo em que o nome pode estar, na ordem de preferência.</summary>
@@ -41,22 +42,27 @@ namespace GamePlanner.Farever.Translations
 
         private readonly SortedDictionary<string, List<Translation>> _byLocale = new SortedDictionary<string, List<Translation>>(StringComparer.Ordinal);
 
+        private readonly Dictionary<(string Locale, string Kind, string ExtId), Translation> _rows = new Dictionary<(string Locale, string Kind, string ExtId), Translation>();
+
         /// <summary>Uma linha por tipo, e os nomes sem tradução.</summary>
         public readonly List<string> Report = new List<string>();
 
         public NameTranslations(GameData data, string api, string gameId)
         {
             Dictionary<string, Dictionary<string, string>> english = NamesIn(data);
-            Dictionary<string, Dictionary<string, Dictionary<string, string>>> languages =
-                LangFile.LoadAll(data.Folder).ToDictionary(pair => pair.Key, pair => NamesIn(data.In(pair.Value)));
+            Dictionary<string, GameData> translated = LangFile.LoadAll(data.Folder).ToDictionary(pair => pair.Key, pair => data.In(pair.Value));
+            Dictionary<string, Dictionary<string, Dictionary<string, string>>> languages = translated.ToDictionary(pair => pair.Key, pair => NamesIn(pair.Value));
             Dictionary<string, ILookup<string, string>> idsByName = english.ToDictionary(
                 pair => pair.Key, pair => pair.Value.ToLookup(line => CreatureDatasetBuilder.Key(line.Value), line => line.Key));
 
+            ILookup<string, string> itemIds = data.Lines("item").Keys.ToLookup(ItemDatasetBuilder.Id);
+            var descriptions = new DescriptionTranslations(data, translated, Describe);
             foreach ((string resource, string kind, string[] sheets) in Sources)
             {
+                List<(string ExtId, string Name, string Description)> contents = SiteContent.Texts(api, gameId, resource);
                 int matched = 0, named = 0;
                 var missing = new SortedSet<string>(StringComparer.Ordinal);
-                foreach ((string extId, string name) in SiteContent.Names(api, gameId, resource))
+                foreach ((string extId, string name, _) in contents)
                 {
                     named++;
                     string key = CreatureDatasetBuilder.Key(name);
@@ -78,12 +84,15 @@ namespace GamePlanner.Farever.Translations
                 }
                 Report.Add($"{kind}: {matched} de {named} com nome do jogo" +
                            (missing.Count == 0 ? "" : "; sem par: " + string.Join(", ", missing.Take(40)) + (missing.Count > 40 ? "..." : "")));
+                if (kind == "item") descriptions.Build(kind, "item", contents, item => itemIds[item.ExtId]);
+                if (kind == "entity") descriptions.Build(kind, "unit", contents, entity => idsByName["unit"][CreatureDatasetBuilder.Key(entity.Name)]);
             }
+            Report.AddRange(descriptions.Report);
             var titles = new TitleTranslations(languages.Append(new KeyValuePair<string, Dictionary<string, Dictionary<string, string>>>(English, english))
                 .ToDictionary(pair => pair.Key, pair => pair.Value), Add);
             titles.Build(data, api, gameId);
             Report.AddRange(titles.Report);
-            foreach ((string locale, List<Translation> rows) in _byLocale) Report.Add(locale + ": " + rows.Count + " nomes");
+            foreach ((string locale, List<Translation> rows) in _byLocale) Report.Add(locale + ": " + rows.Count + " nomes, " + rows.Count(row => row.Description != null) + " com descrição");
         }
 
         /// <summary>Planilha -> código -> nome. O do item é montado como no envio dos itens (receita, pacote, criatura).</summary>
@@ -97,9 +106,18 @@ namespace GamePlanner.Farever.Translations
 
         private void Add(string locale, string kind, string extId, string name)
         {
-            if (string.IsNullOrWhiteSpace(name)) return;
+            if (!string.IsNullOrWhiteSpace(name)) Row(locale, kind, extId).Name = Regex.Replace(name.Trim(), @"\s+", " ");
+        }
+
+        private void Describe(string locale, string kind, string extId, string description) => Row(locale, kind, extId).Description = description;
+
+        /// <summary>Nome e descrição vão na mesma linha: o envio troca a linha inteira.</summary>
+        private Translation Row(string locale, string kind, string extId)
+        {
+            if (_rows.TryGetValue((locale, kind, extId), out Translation row)) return row;
             if (!_byLocale.TryGetValue(locale, out List<Translation> rows)) _byLocale[locale] = rows = new List<Translation>();
-            rows.Add(new Translation { Kind = kind, ExtId = extId, Name = Regex.Replace(name.Trim(), @"\s+", " ") });
+            rows.Add(row = _rows[(locale, kind, extId)] = new Translation { Kind = kind, ExtId = extId });
+            return row;
         }
 
         /// <summary>Um JSON por idioma, para conferir.</summary>

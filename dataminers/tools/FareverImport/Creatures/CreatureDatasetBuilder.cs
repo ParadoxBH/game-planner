@@ -44,6 +44,7 @@ namespace GamePlanner.Farever.Creatures
         private readonly Dictionary<string, JsonElement> _items;
         private readonly Portraits _portraits;
         private readonly GameText _text;
+        private readonly GameWords _words;
 
         /// <summary>Tipo da criatura no jogo -> família no site. Tipo fora daqui fica sem família.</summary>
         private static readonly Dictionary<string, string> Families = new Dictionary<string, string>
@@ -68,6 +69,7 @@ namespace GamePlanner.Farever.Creatures
             _dataset = dataset;
             _portraits = portraits;
             _text = new GameText(data);
+            _words = GameWords.Of(data.Locale);
             _bestiary = new Bestiary(data);
             _units = _bestiary.Named().ToDictionary(unit => unit.Id);
             _loot = new LootTables(data);
@@ -202,15 +204,20 @@ namespace GamePlanner.Farever.Creatures
             if (weakest.Flags.Contains("NoPushback")) Set("knockback_immune", true);
         }
 
-        /// <summary>O texto do jogo e as habilidades com nome.</summary>
+        /// <summary>O texto da primeira que tem e as habilidades com nome de todas.</summary>
         private string Description(List<Bestiary.Unit> units)
         {
-            string text = units.Select(unit => _text.Plain(unit.Line.Get("texts")?.Text("desc"))).FirstOrDefault(value => value != null);
-            List<string> skills = units.SelectMany(unit => unit.Skills()).Where(skill => _text.SkillName(skill) != null)
-                .Select(skill => "• " + _text.SkillName(skill) + (_text.Skill(skill) is { } what ? ": " + what : "")).Distinct().ToList();
-            string list = skills.Count == 0 ? null : "Skills:\n" + string.Join("\n", skills);
-            string all = string.Join("\n\n", new[] { text, list }.Where(part => part != null));
-            return all.Length == 0 ? null : all;
+            List<Passage> all = units.SelectMany(unit => Passages(unit.Id)).ToList();
+            return Passage.Join(all.Where(passage => !passage.Skill).Take(1).Concat(all.Where(passage => passage.Skill).DistinctBy(skill => skill.Text)), _words);
+        }
+
+        /// <summary>Os trechos da descrição de uma criatura. Só usa o banco do jogo: vale num GameData traduzido, sem site nem dataset.</summary>
+        public IEnumerable<Passage> Passages(string id)
+        {
+            if (Unit(id) is not { } unit) yield break;
+            if (_text.Plain(unit.Line.Get("texts")?.Text("desc")) is { } text) yield return new Passage("unit:" + id, text);
+            foreach (string skill in unit.Skills())
+                if (_text.SkillPassage(skill) is { } passage) yield return passage;
         }
 
         /// <summary>Todo valor que Rank devolve.</summary>

@@ -21,12 +21,14 @@ namespace GamePlanner.Farever.Items
         private readonly Dictionary<string, JsonElement>[] _named;
         private readonly Dictionary<string, JsonElement> _skills;
         private readonly Dictionary<string, JsonElement> _items;
+        private readonly GameWords _words;
 
         public GameText(GameData data)
         {
             _named = Named.Select(data.Lines).ToArray();
             _skills = data.Lines("skill");
             _items = data.Lines("item");
+            _words = GameWords.Of(data.Locale);
         }
 
         /// <summary>O nome fica na coluna name ou em texts.name, como texto ou como { v, plural }.</summary>
@@ -64,6 +66,14 @@ namespace GamePlanner.Farever.Items
         public string Skill(string id) =>
             _skills.TryGetValue(id, out JsonElement skill) ? Resolve(skill.Get("texts")?.Text("desc"), token => SkillToken(skill, token)) : null;
 
+        /// <summary>A habilidade numa lista: "• nome: descrição". Nulo sem nome.</summary>
+        public Passage? SkillPassage(string id)
+        {
+            if (SkillName(id) is not { } name) return null;
+            string text = Skill(id);
+            return new Passage("skill:" + id, "• " + name + (text == null ? "" : ": " + text), Skill: true, Whole: text != null);
+        }
+
         private string Resolve(string text, Func<string, string> token)
         {
             if (string.IsNullOrWhiteSpace(text)) return null;
@@ -74,15 +84,40 @@ namespace GamePlanner.Farever.Items
                 return value ?? "";
             }
             text = Regex.Replace(text, "::(.+?)::", match => Replace(token(match.Groups[1].Value)));
-            text = Regex.Replace(text, @"\[(\w+)\]", match => Replace(Reference(match.Groups[1].Value)));
+            text = _words.Write(text);
+            text = Regex.Replace(text, @"\[(\w+)\]([a-z]*)", match => Replace(Inflected(match.Groups[1].Value, match.Groups[2].Value)));
             return failed || text.Contains("::") ? null : text.Trim();
+        }
+
+        /// <summary>A letra depois do marcador diz a forma do nome: [Attack]s é o plural, [Attack]dp o dativo plural.</summary>
+        private static readonly Dictionary<string, string[]> Forms = new Dictionary<string, string[]>
+        {
+            ["s"] = new[] { "plural", "nominativeLcPlural" }, ["p"] = new[] { "nominativeLcPlural" }, ["lc"] = new[] { "nominativeLc" }, ["lcp"] = new[] { "nominativeLcPlural" },
+            ["g"] = new[] { "genitive" }, ["gp"] = new[] { "genitivePlural" }, ["d"] = new[] { "dative" }, ["dp"] = new[] { "dativePlural" }, ["a"] = new[] { "accusative" }, ["ap"] = new[] { "accusativePlural" },
+            ["i"] = new[] { "instrumental" }, ["ip"] = new[] { "instrumentalPlural" }, ["pr"] = new[] { "prepositional" }, ["prp"] = new[] { "prepositionalPlural" },
+        };
+
+        /// <summary>
+        /// Letras que não são uma forma são o resto da palavra, e o "s" também, em nome sem plural no banco. Nome sem a forma de
+        /// caso fica como é.
+        /// </summary>
+        private string Inflected(string id, string suffix)
+        {
+            if (Line(id) is not { } line) return null;
+            if (!Forms.TryGetValue(suffix, out string[] forms)) return Name(line) + suffix;
+            return forms.Select(form => line.Get("texts")?.Get("name")?.Text(form)).FirstOrDefault(text => text != null) ?? Name(line) + (suffix == "s" ? suffix : "");
+        }
+
+        private JsonElement? Line(string id)
+        {
+            foreach (Dictionary<string, JsonElement> sheet in _named)
+                if (sheet.TryGetValue(id, out JsonElement line) && Name(line) != null) return line;
+            return null;
         }
 
         private string Reference(string id)
         {
-            foreach (Dictionary<string, JsonElement> sheet in _named)
-                if (sheet.TryGetValue(id, out JsonElement line) && Name(line) is { } name) return name;
-            return null;
+            return Line(id) is { } line ? Name(line) : null;
         }
 
         private string ItemToken(JsonElement item, string token)
@@ -114,8 +149,8 @@ namespace GamePlanner.Farever.Items
                 return id != null && _skills.TryGetValue(id, out JsonElement target) ? SkillToken(target, reference.Groups[2].Value) : null;
             }
             if (token == "name") return Name(skill);
-            if (Regex.IsMatch(token, @"^dmgs?\d?$")) return "damage";
-            if (token == "heal") return "health";
+            if (Regex.IsMatch(token, @"^dmgs?\d?$")) return GameWords.Damage;
+            if (token == "heal") return GameWords.Health;
             if (token == "duration") return Duration(skill.Number("duration"));
 
             bool percent = token.EndsWith('%');
@@ -133,12 +168,12 @@ namespace GamePlanner.Farever.Items
             return key == "time" ? Duration(value) : Number(value);
         }
 
-        private static string Number(double? value) => value?.ToString("0.##", CultureInfo.InvariantCulture);
+        private string Number(double? value) => value?.ToString("0.##", CultureInfo.InvariantCulture).Replace(".", _words.Decimal);
 
-        private static string Duration(double? seconds) =>
+        private string Duration(double? seconds) =>
             seconds is not > 0 ? null
-            : seconds >= 3600 && seconds % 3600 == 0 ? Number(seconds / 3600) + "h"
-            : seconds >= 60 && seconds % 60 == 0 ? Number(seconds / 60) + "min"
-            : Number(seconds) + "s";
+            : seconds >= 3600 && seconds % 3600 == 0 ? Number(seconds / 3600) + _words.Hour
+            : seconds >= 60 && seconds % 60 == 0 ? Number(seconds / 60) + _words.Minute
+            : Number(seconds) + _words.Second;
     }
 }

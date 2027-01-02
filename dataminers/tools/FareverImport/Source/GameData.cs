@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using GamePlanner.Farever.Items;
 using Microsoft.Win32;
 
 namespace GamePlanner.Farever.Source
@@ -20,9 +21,13 @@ namespace GamePlanner.Farever.Source
 
         public readonly string Folder;
 
-        private GameData(string folder, Dictionary<string, JsonElement> sheets)
+        /// <summary>Idioma dos textos, com o código que a API usa.</summary>
+        public readonly string Locale;
+
+        private GameData(string folder, string locale, Dictionary<string, JsonElement> sheets)
         {
             Folder = folder;
+            Locale = locale;
             _sheets = sheets;
         }
 
@@ -35,7 +40,7 @@ namespace GamePlanner.Farever.Source
             try
             {
                 JsonElement root = JsonDocument.Parse(json).RootElement;
-                return new GameData(folder, root.GetProperty("sheets").EnumerateArray()
+                return new GameData(folder, GameWords.English, root.GetProperty("sheets").EnumerateArray()
                     .ToDictionary(sheet => sheet.GetProperty("name").GetString()));
             }
             catch (Exception e) when (e is JsonException || e is KeyNotFoundException)
@@ -56,10 +61,10 @@ namespace GamePlanner.Farever.Source
                         foreach ((string path, string text) in language.Texts(name, key)) Replace(line, path.Split('.'), text);
                 sheets[name] = JsonSerializer.SerializeToElement(sheet);
             }
-            return new GameData(Folder, sheets);
+            return new GameData(Folder, language.Locale, sheets);
         }
 
-        /// <summary>Só troca texto que existe na linha.</summary>
+        /// <summary>Só troca texto que existe na linha, menos as formas do nome (caso e plural), que o inglês não tem.</summary>
         private static void Replace(JsonObject line, string[] path, string text)
         {
             foreach (string step in path.SkipLast(1))
@@ -67,7 +72,7 @@ namespace GamePlanner.Farever.Source
                 if (line[step] is not JsonObject inner) return;
                 line = inner;
             }
-            if (line[path[^1]] is JsonValue) line[path[^1]] = text;
+            if (line[path[^1]] is JsonValue || path.Length > 1 && path[^2] == "name") line[path[^1]] = text;
         }
 
         /// <summary>Linhas da planilha pelo id, na ordem do arquivo.</summary>

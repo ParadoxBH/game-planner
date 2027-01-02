@@ -70,11 +70,15 @@ namespace GamePlanner.Farever.Source
         }
 
         /// <summary>Código e nome original de tudo o que tem nome num recurso da API.</summary>
-        public static List<(string ExtId, string Name)> Names(string api, string gameId, string resource)
+        public static List<(string ExtId, string Name)> Names(string api, string gameId, string resource) =>
+            Texts(api, gameId, resource).Select(row => (row.ExtId, row.Name)).ToList();
+
+        /// <summary>Com a descrição original, que pode ser nula.</summary>
+        public static List<(string ExtId, string Name, string Description)> Texts(string api, string gameId, string resource)
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(1) };
             return Query(http, api + "/api/v1/games/" + Uri.EscapeDataString(gameId) + "/" + resource)
-                .Select(doc => (doc.GetString("extId"), doc.GetString("name"))).Where(row => !string.IsNullOrWhiteSpace(row.Item2)).ToList();
+                .Select(doc => (doc.GetString("extId"), doc.GetString("name"), doc.GetString("description"))).Where(row => !string.IsNullOrWhiteSpace(row.Item2)).ToList();
         }
 
         /// <summary>Uma lista da API que não é paginada: atributos, raridades, layouts do mapa.</summary>
