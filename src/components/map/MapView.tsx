@@ -767,6 +767,8 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
         .filter((occupant) => {
           if (scopeOccupant) return occupant.extId === scopeOccupant;
           if (scopeCategory) return occupant.categories.includes(scopeCategory);
+          // No mapa de um item ou entidade só vêm os pontos dele: esconder o grupo deixaria o mapa vazio.
+          if (focusEntityId || focusItemId) return true;
           return layoutFilter?.startsVisible(occupant.extId) ?? true;
         });
       setVisibleTypes([...new Set([...stats.types.map(([type]) => type), SPAWN_TYPE])]);
@@ -816,6 +818,8 @@ export const MapView = ({ embedded }: { embedded?: EmbeddedMap }) => {
     scopeLocationId,
     scopeCategory,
     scopeOccupant,
+    focusEntityId,
+    focusItemId,
   ]);
 
   // O que surge depois dos filtros de partida (entidade, categoria ou tipo de local de um cadastro
