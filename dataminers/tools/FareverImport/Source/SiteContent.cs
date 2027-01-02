@@ -69,6 +69,21 @@ namespace GamePlanner.Farever.Source
             return new SiteContent(http, api + "/api/v1/games/" + Uri.EscapeDataString(gameId));
         }
 
+        /// <summary>Código e nome original de tudo o que tem nome num recurso da API.</summary>
+        public static List<(string ExtId, string Name)> Names(string api, string gameId, string resource)
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(1) };
+            return Query(http, api + "/api/v1/games/" + Uri.EscapeDataString(gameId) + "/" + resource)
+                .Select(doc => (doc.GetString("extId"), doc.GetString("name"))).Where(row => !string.IsNullOrWhiteSpace(row.Item2)).ToList();
+        }
+
+        /// <summary>Uma lista da API que não é paginada: atributos, raridades, layouts do mapa.</summary>
+        public static List<Dictionary<string, object>> List(string api, string gameId, string resource)
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(1) };
+            return Objects(JsonReader.Parse(Send(http, HttpMethod.Get, api + "/api/v1/games/" + Uri.EscapeDataString(gameId) + "/" + resource, null)) as List<object>).ToList();
+        }
+
         private List<SpawnPointDoc> PointsOf(HttpClient http, string root, string entity) =>
             Query(http, root + "/spawn-points",
                 "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[{\"type\":\"rule\",\"field\":\"occupant\",\"operator\":\"equal\",\"value\":\"entity:" + entity + "\"}],\"groups\":[]}")

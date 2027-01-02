@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
@@ -41,6 +42,32 @@ namespace GamePlanner.Farever.Source
             {
                 throw new InvalidDataException("data.cdb em formato inesperado: " + e.Message, e);
             }
+        }
+
+        /// <summary>O mesmo banco com os textos de um idioma no lugar dos em inglês; o que não foi traduzido continua em inglês.</summary>
+        public GameData In(LangFile language)
+        {
+            var sheets = new Dictionary<string, JsonElement>(_sheets);
+            foreach (string name in language.Sheets.Where(_sheets.ContainsKey))
+            {
+                JsonNode sheet = JsonNode.Parse(_sheets[name].GetRawText());
+                foreach (JsonObject line in (sheet["lines"] as JsonArray ?? new JsonArray()).OfType<JsonObject>())
+                    if (line["id"] is JsonValue id && id.TryGetValue(out string key))
+                        foreach ((string path, string text) in language.Texts(name, key)) Replace(line, path.Split('.'), text);
+                sheets[name] = JsonSerializer.SerializeToElement(sheet);
+            }
+            return new GameData(Folder, sheets);
+        }
+
+        /// <summary>Só troca texto que existe na linha.</summary>
+        private static void Replace(JsonObject line, string[] path, string text)
+        {
+            foreach (string step in path.SkipLast(1))
+            {
+                if (line[step] is not JsonObject inner) return;
+                line = inner;
+            }
+            if (line[path[^1]] is JsonValue) line[path[^1]] = text;
         }
 
         /// <summary>Linhas da planilha pelo id, na ordem do arquivo.</summary>

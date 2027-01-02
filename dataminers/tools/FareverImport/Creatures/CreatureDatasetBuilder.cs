@@ -213,6 +213,9 @@ namespace GamePlanner.Farever.Creatures
             return all.Length == 0 ? null : all;
         }
 
+        /// <summary>Todo valor que Rank devolve.</summary>
+        public static readonly string[] Ranks = { "Chefe", "Subchefe", "Elite", "Único", "Comum" };
+
         private static string Rank(HashSet<string> flags) =>
             flags.Contains("Boss") ? "Chefe"
             : flags.Contains("Miniboss") ? "Subchefe"

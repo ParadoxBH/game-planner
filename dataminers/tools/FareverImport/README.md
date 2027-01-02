@@ -34,6 +34,7 @@ dotnet run --project tools\FareverImport -- --upload --user <usuário>
 | `--out <pasta>` | `tools\FareverImport\out` |
 | `--game <id>` | `farever` (criado no primeiro envio, precisa de `platform_admin`) |
 | `--content` | desligado; em vez do mapa, faz criaturas, itens, receitas, ícones, masmorras e conjuntos |
+| `--translations` | desligado; em vez do mapa, faz os nomes nos idiomas do jogo ([seção própria](#nomes-nos-idiomas-do-jogo)) |
 | `--game-dir <pasta>` | achada pela Steam |
 | `--upload`, `--api <url>`, `--user <usuário>` | como no ArcRaidersImport |
 
@@ -64,6 +65,27 @@ fronteiras (ilhas, cavernas na costa) e vão para a zona mais próxima. Nomes e 
 contornos. A imagem tem 4096 × 4096 e cobre os
 limites acima. O arquivo fica fora do git e a ferramenta não o baixa: guarde uma cópia. A permissão da API do MetaForge
 cobre os dados, não a arte nem os ícones.
+
+## Nomes nos idiomas do jogo
+
+```powershell
+# confere sem enviar (tools\FareverImport\out\translations); parte do que está no site do --api
+dotnet run --project tools\FareverImport -- --translations --api <url>
+dotnet run --project tools\FareverImport -- --translations --api <url> --upload --user <usuário>
+```
+
+O inglês é o próprio `data.cdb`; os outros nove idiomas (pt-BR, de, es, fr, ja, ko, pl, ru, zh) vêm de
+`lang/export_<idioma>.xml` no `res.pak`, e os códigos são os que o site usa em `?lang=`. Rode **por último**, depois do
+mapa e do `--content`: o que é traduzido é o que já está no site, casado pelo nome em inglês. Nome montado pelo
+importador ("Formula: ...", "Infusion: ...") é montado de novo em cada idioma.
+
+Vão também os títulos em volta do conteúdo: categorias, conjuntos e grupos, lojas, atributos com seções e valores (tipo,
+classe, facção...), raridades, profissão pedida pela receita, receitas "Abrir ..." e nós do filtro do mapa. Onde o jogo tem o nome, vale o dele
+(`Translations/TitleTranslations.cs`); os que são nossos estão traduzidos à mão em `Translations/SiteTitles.cs`. O resumo
+lista título novo sem tradução: acrescente a linha lá. Título que no site já está em português não recebe pt-BR.
+
+Descrições e o texto de "Como obter" ainda não são traduzidos. Ponto que o MetaForge batizou (baú, orbe, objetivo de missão) não tem texto no jogo e continua
+em inglês; o resumo lista cada um. Renomear algo no site tira o par dele no próximo envio, mas não apaga a tradução já gravada.
 
 ## Criaturas, itens e ícones
 

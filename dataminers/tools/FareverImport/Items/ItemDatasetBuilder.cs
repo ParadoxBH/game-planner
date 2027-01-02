@@ -98,6 +98,9 @@ namespace GamePlanner.Farever.Items
 
         public static string Id(string id) => ExtId.Sanitize(id);
 
+        /// <summary>O atributo do jogo por trás de uma chave do site ("critical" -> CritChanceRating); nulo se é nosso.</summary>
+        public static string GameAttribute(string key) => Affixes.FirstOrDefault(affix => affix.Value.Key == key).Key;
+
         /// <summary>required: itens citados por drops, que entram mesmo sem nome.</summary>
         public void Build(IReadOnlySet<string> required)
         {
@@ -145,7 +148,8 @@ namespace GamePlanner.Farever.Items
                 AddCombination(extId, completable, line.Text("type") == Package);
         }
 
-        private string Name(string id)
+        /// <summary>Nome do item no site. Só usa o banco do jogo: vale num GameData traduzido, sem site nem dataset.</summary>
+        public string Name(string id)
         {
             if (GeneratedItems.TryGetValue(id, out string generated)) return generated;
             if (!_items.TryGetValue(id, out JsonElement line)) return null;

@@ -17,6 +17,7 @@ using GamePlanner.Farever.Creatures;
 using GamePlanner.Farever.Items;
 using GamePlanner.Farever.Mapping;
 using GamePlanner.Farever.Source;
+using GamePlanner.Farever.Translations;
 
 namespace GamePlanner.Farever
 {
@@ -84,6 +85,7 @@ namespace GamePlanner.Farever
                 string toolDir = ToolDirectory();
                 string outRoot = Path.GetFullPath(options.GetValueOrDefault("out") ?? Path.Combine(toolDir, "out"));
                 string gameId = options.GetValueOrDefault("game") ?? FareverDatasetBuilder.DefaultGameId;
+                if (options.ContainsKey("translations")) return Translate(options, gameId, Path.Combine(outRoot, "translations"));
                 if (options.ContainsKey("content"))
                 {
                     MinedDataset content = BuildContent(options, gameId);
@@ -101,10 +103,27 @@ namespace GamePlanner.Farever
                 return Upload(dataset, options, outRoot, BackgroundFile());
             }
             catch (Exception e) when (e is IOException || e is InvalidDataException || e is UnauthorizedAccessException
-                                      || e is HttpRequestException || e is OperationCanceledException || e is FormatException)
+                                      || e is HttpRequestException || e is ApiException || e is OperationCanceledException || e is FormatException)
             {
                 return Fail(e.Message);
             }
+        }
+
+        /// <summary>Nomes do que já está no site, nos idiomas do jogo.</summary>
+        private static int Translate(Dictionary<string, string> options, string gameId, string folder)
+        {
+            var names = new NameTranslations(GameData.Load(options.GetValueOrDefault("game-dir")), ApiUrl(options), gameId);
+            names.Export(folder);
+            foreach (string line in names.Report) Console.WriteLine(line);
+            Console.WriteLine("Exportado em " + folder);
+            if (!options.ContainsKey("upload")) return ExitOk;
+
+            string user = options.GetValueOrDefault("user");
+            if (string.IsNullOrWhiteSpace(user)) return Fail("Informe o usuário com --user.");
+            var client = new GamePlannerClient(ApiUrl(options));
+            client.Login(user, Environment.GetEnvironmentVariable(PasswordVariable) ?? ReadPassword("Senha de " + user + ": "), CancellationToken.None);
+            names.Upload(client, gameId, CancellationToken.None);
+            return ExitOk;
         }
 
         private static MinedDataset BuildContent(Dictionary<string, string> options, string gameId)
@@ -231,6 +250,7 @@ namespace GamePlanner.Farever
                     case "--upload":
                     case "--refresh":
                     case "--content":
+                    case "--translations":
                         options[args[i].Substring(2)] = "";
                         break;
                     case "--out":
@@ -258,6 +278,7 @@ namespace GamePlanner.Farever
             Console.WriteLine("  --refresh         busca de novo no MetaForge, mesmo com o cache de menos de um dia");
             Console.WriteLine("  --content         em vez do mapa, criaturas, itens, receitas, ícones e conjuntos, lidos do jogo instalado e somados ao");
             Console.WriteLine("                    que já está no site (--api)");
+            Console.WriteLine("  --translations    em vez do mapa, os nomes do que já está no site (--api) nos idiomas do jogo instalado");
             Console.WriteLine("  --game-dir <pasta> instalação do Farever (padrão: achada pela Steam)");
             Console.WriteLine("  --upload          além de exportar, envia para a API");
             Console.WriteLine("  --api <url>       endereço da API (padrão: http://localhost:8080)");
