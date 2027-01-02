@@ -18,7 +18,7 @@ namespace GamePlanner.Farever.Items
     public sealed class ItemSources
     {
         /// <summary>Distância máxima, no mapa do site, entre o ponto e o registro do jogo.</summary>
-        private const double Near = 3;
+        private const double Near = 4;
 
         /// <summary>releaseStatus do que só existe na versão de prévia: os vendedores de teste.</summary>
         private const int PreviewOnly = 2;
@@ -267,7 +267,7 @@ namespace GamePlanner.Farever.Items
                 if ((line.Int("flags") & initial) != 0) Note(id, "Já vem com o personagem");
                 if ((line.Int("flags") & random) == 0) continue;
                 Note(id, line.Text("type") == "Recipe"
-                    ? "Receita aleatória (Random Recipe): sai de baús e Recipe Chests"
+                    ? "Sorteada pela Random Recipe, que sai de baús, atividades e criaturas"
                     : "Equipamento aleatório (Random Gear): sai de inimigos, baús e atividades" + (line.Int("level") > 0 ? ", em loot de nível " + line.Int("level") + " ou mais" : ""));
             }
 

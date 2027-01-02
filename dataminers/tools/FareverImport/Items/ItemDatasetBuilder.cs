@@ -53,7 +53,7 @@ namespace GamePlanner.Farever.Items
         {
             { "WorldLoot", "Random Gear" },
             { "WorldLootWithAffinity", "Random Gear (Class Affinity)" },
-            { "WorldRecipeWithJob", "Random Recipe" },
+            { RandomRecipe, "Random Recipe" },
             { "Mastery", "Random Rune" },
         };
 
@@ -72,6 +72,12 @@ namespace GamePlanner.Farever.Items
         private readonly Dictionary<string, JsonElement> _aptitudes;
         private readonly Dictionary<string, JsonElement> _factions;
         private readonly Dictionary<string, JsonElement> _jobs;
+        /// <summary>
+        /// O que baús e criaturas soltam no lugar da receita. Qual sai é sorteado no servidor (ent.Hero.generateWorldRecipeItem
+        /// vem vazio no cliente), então nenhum baú tem receita certa.
+        /// </summary>
+        private const string RandomRecipe = "WorldRecipeWithJob";
+
         private readonly Dictionary<string, JsonElement> _recipes = new Dictionary<string, JsonElement>();
         private readonly List<JsonElement> _crafts;
         private readonly string[] _flags;
@@ -135,6 +141,9 @@ namespace GamePlanner.Farever.Items
                 item.RarityCode = line.Text("rarity");
                 item.BaseSellPrice = null;
             }
+            // O nome repetido que já foi enviado não é edição de ninguém.
+            else if (_recipes.TryGetValue(id, out JsonElement craft) && item.Name == RecipeText(craft, "recipeName")) item.Name = name;
+            if (IsRandomRecipe(line)) item.VariantOf ??= Id(RandomRecipe);
             item.BaseSellPrice ??= SellPrice(id, line);
             item.Currency ??= item.BaseSellPrice == null ? null : Reference.Item(Gold);
             if (line.Int("level") > 0) item.Level = line.Int("level");
@@ -153,7 +162,7 @@ namespace GamePlanner.Farever.Items
         {
             if (GeneratedItems.TryGetValue(id, out string generated)) return generated;
             if (!_items.TryGetValue(id, out JsonElement line)) return null;
-            if (_recipes.TryGetValue(id, out JsonElement craft)) return RecipeText(craft, "recipeName");
+            if (_recipes.TryGetValue(id, out JsonElement craft)) return RecipeName(craft);
             // São dezenas de pacotes com o mesmo nome: o conteúdo pedido diz qual é.
             if (line.Text("type") == Package && line.Get("props")?.Get("completable") is { } package &&
                 package.Items("require").FirstOrDefault().Text("kind") is { } content)
@@ -163,6 +172,21 @@ namespace GamePlanner.Farever.Items
 
         /// <summary>Há equipamento em que o jogo gravou o nome no lugar da descrição.</summary>
         private bool NamedInDescription(JsonElement line) => _text.ItemText(line, "name") == null && Inherits(line.Text("type"), "Gear");
+
+        /// <summary>
+        /// Produto que já tem rótulo ("Magic Formula: Dexterity") ficaria com dois: "Formula: Magic Formula: Dexterity".
+        /// Fica "Formula: Dexterity", ainda diferente do nome do produto.
+        /// </summary>
+        private string RecipeName(JsonElement craft)
+        {
+            string product = Name(craft.Text("item")), name = RecipeText(craft, "recipeName");
+            int label = product?.IndexOfAny(new[] { ':', '：' }) ?? -1;
+            return label < 0 ? name : name?.Replace(product, product.Substring(label + 1).Trim());
+        }
+
+        /// <summary>Entra no sorteio do item RandomRecipe; as outras vêm de loja ou de criatura certa.</summary>
+        private bool IsRandomRecipe(JsonElement line) =>
+            line.Text("type") == "Recipe" && (line.Int("flags") & 1 << Array.IndexOf(_flags, "WorldLoot")) != 0;
 
         private string RecipeText(JsonElement craft, string field) =>
             _jobs.TryGetValue(craft.Text("job") ?? "", out JsonElement job)

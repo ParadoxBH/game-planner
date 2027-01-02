@@ -130,6 +130,9 @@ Entram todos os itens com nome; de fora ficam os de teste (`Internal` em `Items/
 nenhum drop cita. As receitas são as de profissão (`craft`, com a ferramenta no papel de bancada) e as combinações
 (`completable`: motes em fragmento, pacote perdido em completo).
 
+Receita que o jogo sorteia é variante da "Random Recipe" (`WorldRecipeWithJob`), o que baús, atividades e criaturas soltam: a
+página dela mostra essas fontes. Não há receita certa por baú: os 34 Recipe Chests são iguais, e a escolha é feita no servidor.
+
 O que não vai, por não estar no banco ou não estar claro:
 
 - preço 1, que é o que fica em quase tudo que não teve preço definido;
