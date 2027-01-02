@@ -30,15 +30,15 @@ function subtreeEntities(node: LayoutNode, layout: LayoutFilter): string[] {
 
 /**
  * O filtro "Categorias e ocupantes" quando o jogo tem layout: a árvore do admin, com checkbox por nó
- * (liga/desliga tudo o que está abaixo) e os ícones de cada grupo. Nó sem nada neste mapa some.
+ * (com algo ligado abaixo, desliga tudo; sem nada, liga tudo) e os ícones de cada grupo. Nó sem nada neste mapa some.
  */
 export function MapLayoutTree({ layout, visibleEntities, setVisibleEntities }: MapLayoutTreeProps) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const toggleMany = (ids: string[]) => {
-    const allOn = ids.every((id) => visibleEntities.includes(id));
+    const anyOn = ids.some((id) => visibleEntities.includes(id));
     setVisibleEntities(
-      allOn ? visibleEntities.filter((id) => !ids.includes(id)) : Array.from(new Set([...visibleEntities, ...ids])),
+      anyOn ? visibleEntities.filter((id) => !ids.includes(id)) : Array.from(new Set([...visibleEntities, ...ids])),
     );
   };
   const toggleOne = (id: string) =>
