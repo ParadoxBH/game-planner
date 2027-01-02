@@ -115,7 +115,9 @@ item, referência sem prefab, marcador sem asset.
 - **Ids:** o id é o nome do arquivo (`Weapon_Axe_Bone`), e o prefab é o caminho com pontos
   (`Trees.Ash.Stage_2.X`). Numa referência a prefab, `A.B.*` pega tudo que está sob a pasta.
 - **Herança:** `Parent` existe em itens e modelos. O filho herda o que não redefine, e objetos se mesclam campo
-  a campo. Nas coberturas do gerador, `Parent` é outra coisa: a máscara de blocos.
+  a campo. Exceções, conferidas nos codecs do `HytaleServer.jar`: `Quality` e `Recipe` não são herdados, e
+  `Armor`, `InteractionVars`, `State`, `BlockType.Gathering`, `.Farming` e `.State` são trocados inteiros quando o
+  filho os define. Nas coberturas do gerador, `Parent` é outra coisa: a máscara de blocos.
 - **Ligação com o bioma:** os padrões de prefab e as coberturas apontam o bioma, e o bioma aponta a região.
   O bioma não lista o que tem.
 - **Traduções:** `Server/Languages/<idioma>/server.lang`, com linhas `chave = valor` e `\` no fim para continuar

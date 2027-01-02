@@ -153,7 +153,7 @@ namespace GamePlanner.Hytale.Mapping
             foreach (string blockId in _context.Assets.Items.Ids.OrderBy(i => i, StringComparer.Ordinal))
             {
                 JsonObject gathering = Json.Obj(Json.Obj(_context.Assets.Items.Get(blockId), "BlockType"), "Gathering");
-                if (gathering == null) continue;
+                if (gathering == null || ItemMapper.HasHiddenPrefix(blockId)) continue;
                 foreach (string mode in new[] { "Breaking", "Harvest", "Soft", "Physics" })
                 {
                     JsonObject rule = Json.Obj(gathering, mode);
@@ -228,7 +228,7 @@ namespace GamePlanner.Hytale.Mapping
             ResourceMembers = members;
             foreach (string id in members.Keys.OrderBy(k => k, StringComparer.Ordinal))
                 _context.Dataset.Add(new CategoryDoc(ResourceCategory(id),
-                    _context.Lang.Get("resourceTypes." + id + ".name") ?? Names.Humanize(id), CategoryDoc.ForItem));
+                    _context.Lang.Get("resourceType." + id + ".name") ?? Names.Humanize(id), CategoryDoc.ForItem));
         }
 
         /// <summary>Tipo de recurso -> itens que servem. O mapeador de itens põe a categoria em cada um.</summary>

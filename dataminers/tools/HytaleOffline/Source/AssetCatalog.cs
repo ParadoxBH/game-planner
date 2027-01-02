@@ -16,6 +16,24 @@ namespace GamePlanner.Hytale.Source
         public readonly string Folder;
         public readonly bool Inherits;
 
+        /// <summary>
+        /// Campos que o jogo não herda do Parent (no codec de Item do servidor, só estes dois não são
+        /// "appendInherited"): sem isso a armadura de ônix sairia com a receita da de ferro, e todo item de um
+        /// Template_* com a qualidade "Template".
+        /// </summary>
+        private static readonly string[] NotInherited = { "Quality", "Recipe" };
+
+        /// <summary>
+        /// Objetos que o filho herda inteiros ou troca inteiros, sem mesclar campo a campo: os mapas e os objetos
+        /// cujos campos o codec do jogo não herda. Mesclar daria ao telhado de bronze a coleta do de pedra, e
+        /// nova colheita ao trigo.
+        /// </summary>
+        private static readonly string[][] Replaced =
+        {
+            new[] { "Armor" }, new[] { "InteractionVars" }, new[] { "State" },
+            new[] { "BlockType", "Gathering" }, new[] { "BlockType", "Farming" }, new[] { "BlockType", "State" },
+        };
+
         /// <summary>Caminho no zip de cada id.</summary>
         public readonly Dictionary<string, string> Paths = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -69,10 +87,17 @@ namespace GamePlanner.Hytale.Source
             if (_resolved.TryGetValue(id, out JsonObject done)) return done;
             JsonObject raw = _raw[id];
             JsonObject result;
-            string parent = Inherits ? (raw["Parent"] as JsonValue)?.GetValue<object>() as string : null;
+            string parent = Inherits ? Json.Str(raw, "Parent") : null;
             if (parent != null && _raw.ContainsKey(parent) && chain.Add(id))
             {
                 result = (JsonObject)Resolve(parent, chain).DeepClone();
+                foreach (string field in NotInherited) result.Remove(field);
+                foreach (string[] path in Replaced)
+                {
+                    JsonObject from = path.Length == 1 ? raw : Json.Obj(raw, path[0]);
+                    JsonObject into = path.Length == 1 ? result : Json.Obj(result, path[0]);
+                    if (from != null && from.ContainsKey(path[^1])) into?.Remove(path[^1]);
+                }
                 Merge(result, raw);
             }
             else result = (JsonObject)raw.DeepClone();

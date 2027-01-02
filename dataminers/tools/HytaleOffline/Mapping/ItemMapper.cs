@@ -133,8 +133,12 @@ namespace GamePlanner.Hytale.Mapping
             }
         }
 
+        /// <summary>Item de teste ou depuração pelo id ("Debug_*", "Test_*").</summary>
+        public static bool HasHiddenPrefix(string id) =>
+            HiddenPrefixes.Any(p => id.StartsWith(p, StringComparison.OrdinalIgnoreCase));
+
         private bool IsHidden(string id, JsonObject item) =>
-            HiddenPrefixes.Any(p => id.StartsWith(p, StringComparison.OrdinalIgnoreCase)) ||
+            HasHiddenPrefix(id) ||
             (Folder(id) is string folder && HiddenFolders.Contains(folder)) ||
             (Json.Str(item, "Quality") is string quality && HiddenQualities.Contains(quality));
 
