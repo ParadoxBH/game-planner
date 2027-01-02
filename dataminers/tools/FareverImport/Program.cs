@@ -117,8 +117,11 @@ namespace GamePlanner.Farever
             var spawners = new Spawners(data, new Levels(data.Folder), dataset);
             Dictionary<string, List<Spawners.Resident>> dungeons = spawners.Dungeons(DungeonOccupants.Names(site));
             var codex = new Codex(data, spawners, creatures);
-            creatures.Build(codex.Units.Concat(dungeons.Values.SelectMany(residents => residents).Select(resident => resident.Unit)).ToHashSet());
-            DungeonOccupants.Build(dungeons, site, dataset, creatures);
+            var summons = new Summons(data, creatures, dataset);
+            creatures.Build(codex.Units.Concat(dungeons.Values.SelectMany(residents => residents).Select(resident => resident.Unit))
+                .Concat(summons.Units).ToHashSet());
+            DungeonOccupants.Build(dungeons, site, dataset, creatures, portraits);
+            summons.Build(site, dataset, portraits);
             new ItemDatasetBuilder(data, site, dataset, portraits).Build(creatures.UsedItems);
             var collections = new CollectionBuilder(site, dataset);
             codex.Build(collections, creatures);

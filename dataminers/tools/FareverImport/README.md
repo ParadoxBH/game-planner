@@ -74,8 +74,8 @@ dotnet run --project tools\FareverImport -- --content --api <url> --upload --use
 ```
 
 A fonte é o `data.cdb` (CastleDB, JSON) dentro de `res.light.pak`, sem criptografia. Envie o mapa antes: as criaturas são
-casadas pelo nome com as entidades do site. As que não estão no mapa mas estão em masmorra ou no Códice entram como
-entidades novas.
+casadas pelo nome com as entidades do site. As que não estão no mapa mas estão em masmorra, no Códice ou são
+invocadas por Soulstone entram como entidades novas.
 
 **Não desfaz edições do site.** Tudo parte do documento que está lá:
 
@@ -83,6 +83,7 @@ entidades novas.
 - Item com mais de uma revisão: ficam o nome, a descrição, a raridade, o preço e as categorias de lá; nível e atributos
   daqui são atualizados.
 - Entrada de masmorra: entram ou são atualizadas só as criaturas daqui; o resto do ponto fica.
+- Ponto de invocação: entram a criatura, a condição da pedra e, se faltarem, o texto e o ícone; o resto do ponto fica.
 - Conjunto: nome e textos de lá ficam. A ordem é a daqui, e membro acrescentado à mão vai para o fim do grupo.
 - Ícone só vai para quem não tem. Receita, categoria, raridade e definição de atributo que já existem não são reenviadas.
 
@@ -139,7 +140,8 @@ O arquivo tem 5,9 GB, mas só o índice e os retratos usados são lidos.
 ### Masmorras
 
 As fases (`Level/POI` em `res.levels.pak`) são HBSON, o JSON binário do Heaps, lido por `Source/Hbson.cs`. A fase é casada
-com o ponto Dungeon Entrance pelo nome da atividade dela. Em cada ponto:
+com os pontos Dungeon Entrance e Dungeon Boss pelo nome da atividade dela. O do chefe usa o retrato dele como ícone. Em cada
+ponto:
 
 - **Nível:** o da criatura (`unit.lvl`). O da atividade é só o recomendado. No modo heroico o jogo troca tudo pelo nível
   máximo.
@@ -149,6 +151,19 @@ com o ponto Dungeon Entrance pelo nome da atividade dela. Em cada ponto:
 
 Nó com `enabled: false` não conta: a Crabgantua, por exemplo, está duas vezes na fase. Criatura que a fase cita e o banco
 não tem sai como aviso.
+
+### Invocações
+
+Cada Soulstone faz uma criatura aparecer na Summoning Stone dela (Baphometal, Luciferrari...). Essas criaturas não estão em
+fase nenhuma e não têm a flag `Boss`, só `Unique`. O banco não liga a pedra à criatura: o par sai do nome ("Baphometal
+Soulstone"), e o do ponto também. Em cada ponto:
+
+- a criatura entra como ocupante, com o nível dela;
+- a pedra entra na condição `summon_item`, e o resumo diz para usá-la ali;
+- o ícone do ponto é o da pedra.
+
+Pedra sem criatura ou sem ponto, e ponto sem pedra, saem como aviso. Reenviar o mapa apaga essas ligações, como as das
+masmorras: rode o `--content` depois.
 
 ### Conjuntos
 

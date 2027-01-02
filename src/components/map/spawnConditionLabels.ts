@@ -27,6 +27,7 @@ const CONDITION_LABELS: Record<string, Labels> = {
   known_item: { label: "Conhecendo" },
   location_category: { label: "Em local" },
   bait: { label: "Isca" },
+  summon_item: { label: "Invocado com" },
   level: { label: "Nível" },
   level_up_chance: { label: "Chance de estrela", unit: "%" },
   max_alive: { label: "Vivos ao mesmo tempo", unit: "no máx." },

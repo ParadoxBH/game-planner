@@ -6,6 +6,7 @@ using System.Net.Http;
 using System.Text;
 using GamePlanner.Core.Json;
 using GamePlanner.Core.Model;
+using GamePlanner.Farever.Mapping;
 
 namespace GamePlanner.Farever.Source
 {
@@ -16,14 +17,14 @@ namespace GamePlanner.Farever.Source
     public sealed class SiteContent
     {
         private const int PageSize = 200;
-        private const string AtDungeonEntrances =
-            "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[{\"type\":\"rule\",\"field\":\"occupant\",\"operator\":\"equal\",\"value\":\"entity:dungeon-entrance\"}],\"groups\":[]}";
         private const string Everything = "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[],\"groups\":[]}";
 
         public readonly List<EntityDoc> Entities;
         public readonly Dictionary<string, ItemDoc> Items;
         public readonly HashSet<string> Recipes;
         public readonly List<SpawnPointDoc> DungeonEntrances;
+        public readonly List<SpawnPointDoc> DungeonBosses;
+        public readonly List<SpawnPointDoc> SummoningStones;
         public readonly Dictionary<string, CollectionDoc> Collections;
         public readonly Dictionary<string, CollectionGroupDoc> CollectionGroups;
         public readonly HashSet<string> Categories;
@@ -38,7 +39,9 @@ namespace GamePlanner.Farever.Source
             Entities = Query(http, root + "/entities").Select(Entity).ToList();
             Items = Query(http, root + "/items").Select(Item).ToDictionary(item => item.ExtId);
             Recipes = Query(http, root + "/recipes").Select(doc => doc.GetString("extId")).ToHashSet();
-            DungeonEntrances = Query(http, root + "/spawn-points", AtDungeonEntrances).Select(SpawnPoint).ToList();
+            DungeonEntrances = PointsOf(http, root, "dungeon-entrance");
+            DungeonBosses = PointsOf(http, root, "dungeon-boss");
+            SummoningStones = PointsOf(http, root, MarkerCatalog.SummoningStone);
             Collections = Query(http, root + "/collections").Select(doc => Common(new CollectionDoc(), doc)).ToDictionary(doc => doc.ExtId);
             CollectionGroups = Query(http, root + "/collection-groups").Select(CollectionGroup).ToDictionary(doc => doc.ExtId);
             Categories = Query(http, root + "/categories").Select(doc => doc.GetString("extId")).ToHashSet();
@@ -53,6 +56,11 @@ namespace GamePlanner.Farever.Source
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(1) };
             return new SiteContent(http, api + "/api/v1/games/" + Uri.EscapeDataString(gameId));
         }
+
+        private List<SpawnPointDoc> PointsOf(HttpClient http, string root, string entity) =>
+            Query(http, root + "/spawn-points",
+                "{\"type\":\"group\",\"operator\":\"and\",\"rules\":[{\"type\":\"rule\",\"field\":\"occupant\",\"operator\":\"equal\",\"value\":\"entity:" + entity + "\"}],\"groups\":[]}")
+                .Select(SpawnPoint).ToList();
 
         private static List<Dictionary<string, object>> Query(HttpClient http, string resource, string filter = Everything)
         {
@@ -149,12 +157,9 @@ namespace GamePlanner.Farever.Source
             Ordinal = doc.GetInt("ordinal"),
         }, doc);
 
-        private static SpawnPointDoc SpawnPoint(Dictionary<string, object> doc)
+        private SpawnPointDoc SpawnPoint(Dictionary<string, object> doc)
         {
-            // Reenviar sem as condições as apagaria, e nenhuma entrada tem.
-            if (doc.GetArray("conditions") is { Count: > 0 })
-                throw new InvalidDataException("A entrada " + doc.GetString("extId") + " ganhou condições no site, que esta ferramenta não sabe manter.");
-            return Common(new SpawnPointDoc
+            return Track(Common(new SpawnPointDoc
             {
                 Map = doc.GetString("map"),
                 Location = doc.GetString("location"),
@@ -164,8 +169,18 @@ namespace GamePlanner.Farever.Source
                 Occupants = Objects(doc.GetArray("occupants")).Select(row =>
                     new Occupant(Target(row), Number(row, "chance"), Number(row, "amount"), Number(row, "maxAmount"), row.GetInt("level"))).ToList(),
                 Drops = Objects(doc.GetArray("drops")).Select(DropRow).ToList(),
-            }, doc);
+                Conditions = Objects(doc.GetArray("conditions")).Select(Condition).ToList(),
+            }, doc), doc);
         }
+
+        private static SpawnConditionRow Condition(Dictionary<string, object> row) => new SpawnConditionRow(row.GetString("type"))
+        {
+            Value = row.GetString("value"),
+            Target = row.GetObject("target") == null ? null : Target(row),
+            Min = Number(row, "min"),
+            Max = Number(row, "max"),
+            Negated = row.GetBool("negated"),
+        };
 
         private static Drop DropRow(Dictionary<string, object> row) =>
             new Drop(Target(row), Number(row, "amount") ?? 1, Number(row, "maxAmount"), Number(row, "chance")) { Condition = row.GetString("condition") };

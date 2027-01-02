@@ -13,7 +13,7 @@ namespace GamePlanner.Farever.Creatures
 {
     /// <summary>
     /// Loot e status das criaturas, somados às entidades que o site já tem (casadas pelo nome), mais os chefes e as
-    /// criaturas de masmorra e do Códice, que não estão no mapa.
+    /// criaturas de masmorra, do Códice e invocadas por Soulstone, que não estão no mapa.
     /// </summary>
     public sealed class CreatureDatasetBuilder
     {
@@ -80,7 +80,10 @@ namespace GamePlanner.Farever.Creatures
         /// <summary>Entidade do site que representa a criatura; vale depois do Build.</summary>
         public string EntityOf(string unit) => Unit(unit) is { } known ? _entityByName.GetValueOrDefault(Key(known.Name)) : null;
 
-        /// <summary>placed: criaturas postas em masmorra ou no Códice; todas precisam de entidade.</summary>
+        /// <summary>Criaturas do jogo com esse nome, sem ligar para maiúsculas e espaços.</summary>
+        public IEnumerable<Bestiary.Unit> Named(string name) => _units.Values.Where(unit => Key(unit.Name) == Key(name));
+
+        /// <summary>placed: criaturas de masmorra, do Códice ou invocadas; todas precisam de entidade.</summary>
         public void Build(IReadOnlySet<string> placed)
         {
             _placed = placed;

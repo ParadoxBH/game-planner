@@ -129,6 +129,7 @@ namespace GamePlanner.Core.Model
         public const string WaterSurface = "water_surface";
         public const string NearBase = "near_base";
         public const string KnownItem = "known_item";
+        public const string SummonItem = "summon_item";
 
         // Descritivos: aparecem na tela, não filtram.
         public const string Level = "level";

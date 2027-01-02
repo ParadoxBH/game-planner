@@ -80,6 +80,7 @@ Avaliados contra uma amostra do mundo — uma posição no mapa, um horário, um
 | `known_item` | referência → `item` | o jogador precisa conhecer o item |
 | `location_category` | referência → `category` | o lugar fica num local com a categoria (ex.: todos os rios); dispensa `location` |
 | `bait` | referência → `item` | a isca ou atrativo usado para o ocupante aparecer |
+| `summon_item` | referência → `item` | o item que se usa no ponto para invocar o ocupante |
 
 ### Tipos descritivos
 

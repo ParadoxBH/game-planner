@@ -16,6 +16,9 @@ namespace GamePlanner.Farever.Mapping
         public const string Creatures = "criaturas";
         public const string Quests = "missoes";
 
+        /// <summary>Entidade dos pontos em que se usa uma Soulstone.</summary>
+        public const string SummoningStone = "summoning-stone";
+
         /// <summary>As principais abrem listagem própria no site.</summary>
         public static readonly (string Id, string Name)[] PrimaryCategories =
         {
@@ -64,7 +67,7 @@ namespace GamePlanner.Farever.Mapping
                 ["dungeon-entrance"] = ("Dungeon Entrance", new[] { Points }),
                 ["dungeon-boss"] = ("Dungeon Boss", new[] { Points }),
                 ["rift"] = ("Nightling Rift", new[] { Points }),
-                ["summoning-stone"] = ("Summoning Stone", new[] { Points }),
+                [SummoningStone] = ("Summoning Stone", new[] { Points }),
                 ["ascension"] = ("Ascension", new[] { Points, Challenges }),
                 ["elite-encounter"] = ("Elite Encounter", new[] { Points, Challenges }),
                 ["enemy-camp"] = ("Enemy Camp", new[] { Points, Challenges }),
