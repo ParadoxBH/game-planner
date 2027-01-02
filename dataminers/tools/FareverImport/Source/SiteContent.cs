@@ -22,9 +22,15 @@ namespace GamePlanner.Farever.Source
         public readonly List<EntityDoc> Entities;
         public readonly Dictionary<string, ItemDoc> Items;
         public readonly HashSet<string> Recipes;
+        /// <summary>Itens que alguma receita do site produz ou alguma loja vende.</summary>
+        public readonly HashSet<string> Supplied = new HashSet<string>();
+        public readonly HashSet<string> Shops;
         public readonly List<SpawnPointDoc> DungeonEntrances;
         public readonly List<SpawnPointDoc> DungeonBosses;
         public readonly List<SpawnPointDoc> SummoningStones;
+        /// <summary>Baús e atividades.</summary>
+        public readonly List<SpawnPointDoc> Rewards;
+        public readonly List<SpawnPointDoc> Merchants;
         public readonly Dictionary<string, CollectionDoc> Collections;
         public readonly Dictionary<string, CollectionGroupDoc> CollectionGroups;
         public readonly HashSet<string> Categories;
@@ -38,10 +44,16 @@ namespace GamePlanner.Farever.Source
         {
             Entities = Query(http, root + "/entities").Select(Entity).ToList();
             Items = Query(http, root + "/items").Select(Item).ToDictionary(item => item.ExtId);
-            Recipes = Query(http, root + "/recipes").Select(doc => doc.GetString("extId")).ToHashSet();
+            List<Dictionary<string, object>> recipes = Query(http, root + "/recipes");
+            Recipes = recipes.Select(doc => doc.GetString("extId")).ToHashSet();
+            foreach (Dictionary<string, object> output in recipes.SelectMany(doc => Objects(doc.GetArray("outputs")))) Supplied.Add(Target(output).ExtId);
+            Shops = Query(http, root + "/shops").Select(doc => doc.GetString("extId")).ToHashSet();
+            foreach (Dictionary<string, object> offer in Query(http, root + "/shop-categories").SelectMany(doc => Objects(doc.GetArray("items")))) Supplied.Add(Target(offer).ExtId);
             DungeonEntrances = PointsOf(http, root, "dungeon-entrance");
             DungeonBosses = PointsOf(http, root, "dungeon-boss");
             SummoningStones = PointsOf(http, root, MarkerCatalog.SummoningStone);
+            Rewards = MarkerCatalog.Rewards.SelectMany(entity => PointsOf(http, root, entity)).GroupBy(point => point.ExtId).Select(same => same.First()).ToList();
+            Merchants = MarkerCatalog.Merchants.SelectMany(entity => PointsOf(http, root, entity)).ToList();
             Collections = Query(http, root + "/collections").Select(doc => Common(new CollectionDoc(), doc)).ToDictionary(doc => doc.ExtId);
             CollectionGroups = Query(http, root + "/collection-groups").Select(CollectionGroup).ToDictionary(doc => doc.ExtId);
             Categories = Query(http, root + "/categories").Select(doc => doc.GetString("extId")).ToHashSet();

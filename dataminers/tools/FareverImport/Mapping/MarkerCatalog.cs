@@ -19,6 +19,24 @@ namespace GamePlanner.Farever.Mapping
         /// <summary>Entidade dos pontos em que se usa uma Soulstone.</summary>
         public const string SummoningStone = "summoning-stone";
 
+        /// <summary>Entidades cujos pontos dão loot: o que cada um dá está nas fases do jogo.</summary>
+        public static readonly string[] Rewards =
+        {
+            "world-chest", "vault-chest", "recipe-chest", "orb-chest", "elite-encounter", "enemy-camp", "fight-arena", "timed-run",
+            "plant-encounter", "ascension",
+        };
+
+        public static readonly string[] Merchants =
+            { "npc-mounttamer", "npc-guild-merchant", "npc-demon-huntress", "npc-glory-merchant", "npc-quartermaster" };
+
+        /// <summary>Recurso do mapa -> tabela de loot dele.</summary>
+        public static readonly Dictionary<string, string> Gatherables = new Dictionary<string, string>
+        {
+            ["ore-copper"] = "Ore_Copper", ["ore-tin"] = "Ore_Tin", ["ore-iron"] = "Ore_Iron", ["ore-tungstene"] = "Tungstene",
+            ["ore-frostite"] = "Frostite", ["madrigold"] = "Madrigold", ["lavendula"] = "Lavendula", ["ancientthyme"] = "AncientThyme",
+            ["zealotus"] = "Zealotus", ["everweiss"] = "Everweiss", ["tulipear"] = "Tulipear", ["birdock"] = "Birdock",
+        };
+
         /// <summary>As principais abrem listagem própria no site.</summary>
         public static readonly (string Id, string Name)[] PrimaryCategories =
         {

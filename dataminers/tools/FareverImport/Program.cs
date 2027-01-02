@@ -114,7 +114,8 @@ namespace GamePlanner.Farever
             var dataset = new MinedDataset(gameId, "Farever");
             using var portraits = new Portraits(data.Folder, dataset.Images);
             var creatures = new CreatureDatasetBuilder(data, site, dataset, portraits);
-            var spawners = new Spawners(data, new Levels(data.Folder), dataset);
+            var levels = new Levels(data.Folder);
+            var spawners = new Spawners(data, levels, dataset);
             Dictionary<string, List<Spawners.Resident>> dungeons = spawners.Dungeons(DungeonOccupants.Names(site));
             var codex = new Codex(data, spawners, creatures);
             var summons = new Summons(data, creatures, dataset);
@@ -122,7 +123,12 @@ namespace GamePlanner.Farever
                 .Concat(summons.Units).ToHashSet());
             DungeonOccupants.Build(dungeons, site, dataset, creatures, portraits);
             summons.Build(site, dataset, portraits);
+            var sources = new ItemSources(data, levels, site, dataset, creatures);
+            sources.AddRewards();
+            sources.AddShops();
             new ItemDatasetBuilder(data, site, dataset, portraits).Build(creatures.UsedItems);
+            sources.AddCaches();
+            sources.Describe();
             var collections = new CollectionBuilder(site, dataset);
             codex.Build(collections, creatures);
             ClassCollections.Build(data, dataset, collections);

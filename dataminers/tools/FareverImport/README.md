@@ -165,6 +165,22 @@ Soulstone"), e o do ponto também. Em cada ponto:
 Pedra sem criatura ou sem ponto, e ponto sem pedra, saem como aviso. Reenviar o mapa apaga essas ligações, como as das
 masmorras: rode o `--content` depois.
 
+### Como obter os itens
+
+`Items/ItemSources.cs` completa o que não vem de criatura nem de profissão:
+
+- **Baús e atividades do mapa:** cada ponto casa com o registro do jogo pela posição (`site = jogo * 16/9 + (4096, 6144)`) e
+  ganha os drops da tabela dele. Atividade de facção também dá, com 20% de chance, uma peça Rare da facção; chefe de
+  masmorra no modo normal sempre dá uma, que não é arma. A regra está no código do jogo (`HItem.getFactionLootTable`).
+- **Recursos:** os drops da tabela de cada minério e planta.
+- **Lojas:** uma por vendedor. Sem custo próprio, o preço é o `sellPrice` do item em ouro, como no jogo. O site só aceita uma
+  moeda por oferta: a segunda vai no nome da seção. Vendedor com `releaseStatus: 2` é da versão de prévia e fica de fora.
+- **Caches:** receita "Abrir ...", sem chance.
+- **Atributo "Como obter":** o que não é ligação com outro conteúdo (equipamento aleatório, conquista, conversa, equipamento
+  inicial). Item sem nada disso diz "Nenhuma fonte encontrada nos dados do jogo".
+
+Loja e receita que já existem no site não são reenviadas. Reenviar o mapa apaga os drops dos pontos.
+
 ### Conjuntos
 
 - **Códice 1 a 4:** uma região por conjunto, com uma seção por tipo de criatura. O jogo não guarda essa ordem, ele a monta ao

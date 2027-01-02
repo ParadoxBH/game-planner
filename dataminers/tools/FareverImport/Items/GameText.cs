@@ -16,7 +16,7 @@ namespace GamePlanner.Farever.Items
     {
         /// <summary>Planilhas que um [marcador] pode citar.</summary>
         private static readonly string[] Named =
-            { "attribute", "zone", "job", "gameTerm", "statusType", "skill", "unit", "item", "gameBeat", "affinity" };
+            { "attribute", "zone", "job", "gameTerm", "statusType", "skill", "unit", "item", "gameBeat", "affinity", "itemType" };
 
         private readonly Dictionary<string, JsonElement>[] _named;
         private readonly Dictionary<string, JsonElement> _skills;

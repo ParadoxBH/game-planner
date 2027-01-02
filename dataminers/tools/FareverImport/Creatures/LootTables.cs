@@ -25,6 +25,15 @@ namespace GamePlanner.Farever.Creatures
         private const int Heroic = 2;
         private const string HeroicOnly = "Modo heroico";
 
+        private const string NormalOnly = "Modo normal";
+
+        /// <summary>Raridade das peças que as facções soltam, fixa no código do jogo.</summary>
+        private const string FactionRarity = "Rare";
+
+        private readonly Dictionary<string, List<(string Item, bool Weapon)>> _factionGear;
+        private readonly double _weaponWeight;
+        private readonly double _gearWeight;
+        private readonly double _activityRate;
         private readonly Dictionary<string, JsonElement> _tables;
         private readonly string[] _tableFlags;
         private readonly string[] _conditions;
@@ -36,6 +45,47 @@ namespace GamePlanner.Farever.Creatures
             _tableFlags = data.FlagNames("lootTable", "flags");
             _conditions = data.FlagNames("lootTable@loot", "conds");
             _factions = data.Lines("faction");
+            Dictionary<string, JsonElement> types = data.Lines("itemType");
+            bool Weapon(string type)
+            {
+                for (; type != null && types.TryGetValue(type, out JsonElement line); type = line.Text("inherit"))
+                    if (type == "Weapon") return true;
+                return false;
+            }
+            _factionGear = data.Lines("item").Where(item => item.Value.Text("rarity") == FactionRarity && item.Value.Text("faction") != null)
+                .GroupBy(item => item.Value.Text("faction"))
+                .ToDictionary(faction => faction.Key, faction => faction.Select(item => (item.Key, Weapon(item.Value.Text("type")))).ToList());
+            Dictionary<string, JsonElement> constants = data.Lines("constant");
+            double Constant(string id, string part) => constants[id].Get("v")?.Items("group").Where(row => row.Text("id") == part)
+                .Select(row => row.Get("v")?.Number("float")).FirstOrDefault() ?? 0;
+            _weaponWeight = Constant("Loot_FactionDropWeight", "Weapons");
+            _gearWeight = Constant("Loot_FactionDropWeight", "Gear");
+            _activityRate = Constant("Loot_FactionDropRate", "Activity");
+        }
+
+        /// <summary>O que uma tabela dá fora de uma luta: baú, atividade ou recurso.</summary>
+        public Dictionary<(string Item, string Condition), LootChance> Of(string table, int level)
+        {
+            var result = new Dictionary<(string Item, string Condition), LootChance>();
+            if (table != null) Roll(table, level, 0, 1, null, result, new HashSet<string>());
+            return result;
+        }
+
+        /// <summary>
+        /// Peça Rare da facção de uma atividade concluída: uma só, entre todas as da facção. forced: a atividade sempre dá.
+        /// </summary>
+        public void AddActivityGear(string faction, bool forced, Dictionary<(string Item, string Condition), LootChance> result) =>
+            AddFactionGear(faction, forced ? 1 : _activityRate, true, null, result);
+
+        private void AddFactionGear(string faction, double rate, bool weapons, string condition, Dictionary<(string Item, string Condition), LootChance> result)
+        {
+            if (faction == null || !_factionGear.TryGetValue(faction, out List<(string Item, bool Weapon)> gear)) return;
+            gear = gear.Where(item => weapons || !item.Weapon).ToList();
+            int armed = gear.Count(item => item.Weapon);
+            double Weight(bool weapon) => weapon ? _weaponWeight / armed : _gearWeight / (gear.Count - armed);
+            double total = gear.Sum(item => Weight(item.Weapon));
+            foreach ((string item, bool weapon) in gear)
+                result.TryAdd((item, condition), new LootChance(rate * Weight(weapon) / total, 1, 1));
         }
 
         public Dictionary<(string Item, string Condition), LootChance> Of(Bestiary.Unit unit, int level)
@@ -45,6 +95,8 @@ namespace GamePlanner.Farever.Creatures
             int foe = FoeConditions(unit.Flags);
             foreach (string table in unit.LootTables()) Roll(table, level, foe, 1, null, result, new HashSet<string>());
             if (unit.HeroicLootTable is { } heroic) Roll(heroic, level, foe, 1, HeroicOnly, result, new HashSet<string>());
+            // O chefe de masmorra dá uma peça da facção dele, que não é arma. Os de fenda (Demon) seguem outra regra.
+            if (unit.IsDungeonBoss) AddFactionGear(unit.Line.Text("faction"), 1, false, NormalOnly, result);
             if (unit.Flags.Contains("Unique")) Roll(UniqueTable, level, foe, 1, null, result, new HashSet<string>());
             return result;
         }

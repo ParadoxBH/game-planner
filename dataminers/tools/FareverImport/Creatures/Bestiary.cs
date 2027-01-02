@@ -69,6 +69,8 @@ namespace GamePlanner.Farever.Creatures
             public int Level => Line.Int("lvl");
             public int MaxLevel => Math.Max(Level, Line.Int("maxLvl"));
 
+            public bool IsDungeonBoss => Line.Get("props")?.Text("bossLootTable") != null && Line.Text("faction") is { } faction && faction != "Demon";
+
             public string HeroicLootTable => Line.Get("props")?.Text("heroicLootTable");
 
             public IEnumerable<string> Skills() =>

@@ -240,14 +240,20 @@ namespace GamePlanner.Farever.Creatures
                 }
             }
 
+            WriteDrops(entity.Drops, best);
+        }
+
+        /// <summary>Troca os drops de itens do jogo; o que o site tem além deles fica.</summary>
+        public void WriteDrops(List<Drop> drops, Dictionary<(string Item, string Condition), LootChance> best)
+        {
             HashSet<string> ours = _items.Keys.Select(ItemDatasetBuilder.Id).ToHashSet();
-            entity.Drops.RemoveAll(drop => drop.Target.Kind == ContentKinds.Item && ours.Contains(drop.Target.ExtId));
+            drops.RemoveAll(drop => drop.Target.Kind == ContentKinds.Item && ours.Contains(drop.Target.ExtId));
             foreach (((string item, string condition), LootChance drop) in best.OrderBy(pair => pair.Key.Condition != null)
                          .ThenByDescending(pair => pair.Value.Chance).ThenBy(pair => pair.Key.Item, StringComparer.Ordinal))
             {
                 if (!_items.ContainsKey(item)) continue;
                 UsedItems.Add(item);
-                entity.Drops.Add(new Drop(Reference.Item(ItemDatasetBuilder.Id(item)), drop.Min, drop.Max > drop.Min ? drop.Max : null, Math.Round(drop.Chance, 6)) { Condition = condition });
+                drops.Add(new Drop(Reference.Item(ItemDatasetBuilder.Id(item)), drop.Min, drop.Max > drop.Min ? drop.Max : null, Math.Round(drop.Chance, 6)) { Condition = condition });
             }
         }
     }
