@@ -158,7 +158,8 @@ public class RecipeHandler extends AbstractContentHandler<RecipeDocument, Recipe
 
     /**
      * produces, consumes e modifies são "tipo:id" ou "id"; station é o código da bancada (entidade ou ferramenta);
-     * type separa fabricação de melhoria. modifies só vê modificador com alvo explícito.
+     * unlockedBy é o que libera a receita, ex.: o item da fórmula que a ensina. type separa fabricação de melhoria.
+     * modifies só vê modificador com alvo explícito.
      */
     @Override
     protected List<QueryField> specificFields() {
@@ -169,6 +170,7 @@ public class RecipeHandler extends AbstractContentHandler<RecipeDocument, Recipe
                 childReference("produces", "Produz", "recipe_output", "recipe_ext_id", null),
                 childReference("consumes", "Consome", "recipe_input", "recipe_ext_id", null),
                 childReference("modifies", "Modifica", "recipe_modifier", "recipe_ext_id", "x.target_ext_id IS NOT NULL"),
+                childReference("unlockedBy", "Desbloqueada por", "recipe_unlock", "recipe_ext_id", null),
                 wildcardUpgradeOf(),
                 childCode("station", "Bancada", "entity", "recipe_station", "recipe_ext_id", "station_ext_id"));
     }

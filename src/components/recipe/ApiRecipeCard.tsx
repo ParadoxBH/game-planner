@@ -1,7 +1,7 @@
 import { Stack, Typography } from "@mui/material";
 import { ArrowForward } from "@mui/icons-material";
 import { Link as RouterLink, useParams } from "react-router-dom";
-import type { RecipeDocument, RecipeUnlock, Reference } from "../../api/content";
+import type { RecipeDocument, Reference } from "../../api/content";
 import { contentRoute, sameTarget, type ReferenceIndex } from "../../api/references";
 import { formatDuration } from "../../utils/format";
 import { ContentChip } from "../common/ContentChip";
@@ -11,14 +11,9 @@ import { ContentReferences } from "../common/ContentLabel";
 import { DataCard } from "../common/DataCard";
 import { DataChip } from "../common/DataChip";
 import { isUpgrade } from "../item/itemLevels";
-import { UNLOCK_LABELS } from "./recipeLabels";
+import { RecipeUnlocks } from "./RecipeUnlocks";
 import { stationEntries } from "./recipeStations";
 import { PreviewTooltip } from "../preview/PreviewTooltip";
-
-export function unlockLabel(unlock: RecipeUnlock, references: ReferenceIndex): string {
-  const parts = [unlock.target ? references.name(unlock.target) : null, unlock.value].filter(Boolean);
-  return `${UNLOCK_LABELS[unlock.type] ?? unlock.type}: ${parts.join(" · ")}`;
-}
 
 /** Nome de exibição: o da receita ou, sem ele, o do primeiro produto. */
 export function recipeTitle(recipe: RecipeDocument, references: ReferenceIndex): string {
@@ -94,13 +89,7 @@ export function ApiRecipeCard({ recipe, references, highlight, onClick, inlineSt
       {(recipe.stations.length > 0 || recipe.unlock.length > 0) && (
         <Stack spacing={1}>
           <ContentReferences entries={stationEntries(recipe, references, Boolean(onClick))} inline={inlineStations} />
-          {recipe.unlock.length > 0 && (
-            <Stack direction="row" alignItems="center" spacing={1} flexWrap="wrap" useFlexGap>
-              {recipe.unlock.map((unlock, index) => (
-                <DataChip key={`unlock-${index}`} label={unlockLabel(unlock, references)} />
-              ))}
-            </Stack>
-          )}
+          <RecipeUnlocks unlocks={recipe.unlock} references={references} highlight={highlight} disableLink={Boolean(onClick)} />
         </Stack>
       )}
     </DataCard>

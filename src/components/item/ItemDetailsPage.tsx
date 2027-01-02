@@ -9,6 +9,7 @@ import {
   Extension,
   KeyboardDoubleArrowUp,
   Map as MapIcon,
+  MenuBook,
   NavigateNext,
   Place,
   Redeem,
@@ -97,6 +98,7 @@ export function ItemDetailsPage() {
   const upgrades = related.upgrades?.content ?? [];
   const upgradeUses = related.usedInUpgrades?.content ?? [];
   const modifiedBy = related.modifiedBy?.content ?? [];
+  const unlocks = related.unlocks?.content ?? [];
   const wildcards = related.categoryUpgrades?.content ?? [];
 
   return (
@@ -242,6 +244,18 @@ export function ItemDetailsPage() {
             )}
           </Stack>
         </Paper>
+
+        {unlocks.length > 0 && (
+          <DetainItem startIcon={<MenuBook color="primary" />} label="Ensina a receita" count={related.unlocks.total}>
+            <Grid container spacing={1}>
+              {unlocks.map((recipe) => (
+                <Grid size={{ xs: 12, lg: 6 }} key={recipe.extId}>
+                  <ApiRecipeCard recipe={recipe} references={references} highlight={self} />
+                </Grid>
+              ))}
+            </Grid>
+          </DetainItem>
+        )}
 
         <DetainItem startIcon={<Construction color="primary" />} label="Produção" count={related.producedBy.total}>
           {related.producedBy.content.length > 0 && (

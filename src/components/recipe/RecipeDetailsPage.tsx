@@ -11,7 +11,7 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import { AccountTree, AutoFixHigh, Construction, Edit, Info, Inventory, NavigateNext } from "@mui/icons-material";
+import { AccountTree, Construction, Edit, Info, Inventory, NavigateNext } from "@mui/icons-material";
 import { ApiError } from "../../api/ApiError";
 import {
   referenceParam,
@@ -38,8 +38,9 @@ import { StyledContainer } from "../common/StyledContainer";
 import { ApiShopOffers, offersFor } from "../shop/ApiShopOffers";
 import { modifierTarget, upgradeStep, wildcardUpgrade } from "../item/itemLevels";
 import { ApiCraftingTree, NO_CHOICES, type TreeChoices } from "./ApiCraftingTree";
-import { recipeTitle, unlockLabel } from "./ApiRecipeCard";
+import { recipeTitle } from "./ApiRecipeCard";
 import { stationEntries } from "./recipeStations";
+import { RecipeUnlocks } from "./RecipeUnlocks";
 import { RecipeFormDialog } from "./RecipeFormDialog";
 
 interface IngredientCardProps {
@@ -263,15 +264,7 @@ export function RecipeDetailsPage() {
 
               {recipe.unlock.length > 0 && (
                 <DetailField label="Como desbloquear">
-                  <Stack spacing={1}>
-                    {recipe.unlock.map((unlock, index) => (
-                      <Stack key={index} direction="row" spacing={1} alignItems="center">
-                        <AutoFixHigh fontSize="small" color="primary" />
-                        {unlock.target && <ContentChip target={unlock.target} resolved={references.find(unlock.target)} size="small" />}
-                        <Typography variant="body2">{unlockLabel(unlock, references)}</Typography>
-                      </Stack>
-                    ))}
-                  </Stack>
+                  <RecipeUnlocks unlocks={recipe.unlock} references={references} size="medium" />
                 </DetailField>
               )}
 

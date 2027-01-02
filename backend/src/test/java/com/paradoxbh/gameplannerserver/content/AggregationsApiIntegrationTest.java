@@ -131,6 +131,26 @@ class AggregationsApiIntegrationTest extends ContentApiTest {
     }
 
     @Test
+    void itemDetailsListTheRecipesItUnlocks() throws Exception {
+        create("items", "{ 'extId': 'formula_espada', 'name': 'Fórmula: Espada' }");
+        create("recipes", """
+                { 'extId': 'forjar_espada',
+                  'outputs': [ { 'target': { 'kind': 'item', 'extId': 'espada' }, 'amount': 1 } ],
+                  'unlock': [ { 'type': 'skill', 'value': 'Ferreiro 3' },
+                              { 'type': 'blueprint', 'target': { 'kind': 'item', 'extId': 'formula_espada' } } ] }
+                """);
+        create("recipes", """
+                { 'extId': 'forjar_faca', 'outputs': [ { 'target': { 'kind': 'item', 'extId': 'faca' }, 'amount': 1 } ],
+                  'unlock': [ { 'type': 'skill', 'value': 'Ferreiro 1' } ] }
+                """);
+
+        mvc.perform(get(DETAILS, game, "items", "formula_espada"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.related.unlocks.content[*].extId", contains("forjar_espada")))
+                .andExpect(jsonPath("$.related.usedIn.total").value(0));
+    }
+
+    @Test
     void recipeDetailsListTheMembersOfCategoryIngredients() throws Exception {
         create("items", "{ 'extId': 'tomate', 'name': 'Tomate', 'categories': ['vegetal'] }");
         create("items", "{ 'extId': 'alface', 'name': 'Alface', 'categories': ['vegetal'] }");

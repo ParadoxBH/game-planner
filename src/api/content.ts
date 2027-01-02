@@ -434,6 +434,8 @@ export interface ItemRelated {
   modifiedBy: ContentPage<RecipeDocument>;
   /** Melhorias curinga pela categoria do item: sobem mais um nível, sem limite (Altar Ancestral do Valheim). */
   categoryUpgrades: ContentPage<RecipeDocument>;
+  /** Receitas que o item ensina: a fórmula, o esquema. */
+  unlocks: ContentPage<RecipeDocument>;
   droppedBy: ContentPage<EntityDocument>;
   dropPoints: ContentPage<SpawnPointDocument>;
   spawnPoints: ContentPage<SpawnPointDocument>;

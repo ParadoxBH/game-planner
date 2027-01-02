@@ -20,8 +20,9 @@ import { ListingDataView } from "../common/ListingDataView";
 import { QueryBuilder } from "../common/QueryBuilder";
 import { StyledContainer } from "../common/StyledContainer";
 import { ViewModeSelector } from "../common/ViewModeSelector";
-import { ApiRecipeCard, ApiRecipeIcon, recipeTitle, unlockLabel } from "./ApiRecipeCard";
+import { ApiRecipeCard, ApiRecipeIcon, recipeTitle } from "./ApiRecipeCard";
 import { stationEntries } from "./recipeStations";
+import { RecipeUnlocks } from "./RecipeUnlocks";
 import { RecipeFormDialog } from "./RecipeFormDialog";
 
 /** A bancada vem da URL, /recipes/list/:station; "all" é nenhuma. */
@@ -121,10 +122,10 @@ export function RecipesPage() {
           variant="default"
           cardMinWidth={320}
           listHeader={[
-            { label: "Receita / produto", width: "30%" },
-            { label: "Tempo / ingredientes", width: "40%" },
+            { label: "Receita / produto", width: "25%" },
+            { label: "Tempo / ingredientes", width: "35%" },
             { label: "Bancadas", width: "15%" },
-            { label: "Desbloqueio", align: "right" as const, width: "15%" },
+            { label: "Desbloqueio", width: "25%" },
           ]}
           emptyMessage="Nenhuma receita encontrada com estes filtros."
           renderCard={(recipe) => <ApiRecipeCard recipe={recipe} references={references} />}
@@ -161,9 +162,7 @@ export function RecipesPage() {
                 ))}
               </Stack>,
               <ContentReferences key="stations" entries={stationEntries(recipe, references)} />,
-              <Typography key="unlock" variant="caption" color="text.secondary" sx={{ display: "block", textAlign: "right", fontWeight: 700 }}>
-                {recipe.unlock[0] ? unlockLabel(recipe.unlock[0], references) : "-"}
-              </Typography>,
+              recipe.unlock.length > 0 ? <RecipeUnlocks key="unlock" unlocks={recipe.unlock} references={references} /> : "-",
             ];
           }}
           renderIconItem={(recipe) => <ApiRecipeIcon recipe={recipe} references={references} />}
