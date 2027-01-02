@@ -98,11 +98,13 @@ export function ContentLabel({
     >
       <ContentChip {...chip} size={size} disableLink />
       <Stack sx={{ minWidth: 0, flex: fullWidth ? 1 : undefined, textAlign: "left" }}>
+        {/* span, e não p: dentro do popup do mapa o Leaflet dá margem a todo parágrafo. */}
         <Typography
+          component="span"
           className="content-label-name"
           variant={size === "small" ? "body2" : "subtitle2"}
           noWrap
-          sx={{ fontWeight: 700, color: rarityColor ?? "text.primary", transition: "color 0.2s" }}
+          sx={{ display: "block", fontWeight: 700, color: rarityColor ?? "text.primary", transition: "color 0.2s" }}
         >
           {label ?? name}
         </Typography>

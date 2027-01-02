@@ -407,7 +407,7 @@ recurso de conteúdo. Traz:
 
 | Recurso | Relações |
 |---|---|
-| item | `producedBy`, `usedIn`, `unlocks` (receitas que o item ensina), `droppedBy`, `dropPoints`, `spawnPoints`, `soldIn`, `requiredBy`, `rewardOf`, `collectionGroups`, `variants` |
+| item | `producedBy`, `usedIn`, `unlocks` (receitas que o item ensina), `droppedBy`, `dropPoints`, `spawnPoints`, `usePoints` (pontos em que se usa o item: condições `summon_item` e `bait`), `soldIn`, `requiredBy`, `rewardOf`, `collectionGroups`, `variants` |
 | entidade | `producedBy`, `usedIn`, `craftedHere`, `droppedBy`, `spawnPoints`, `soldIn`, `requiredBy`, `shops`, `rewardOf`, `collectionGroups`, `variants` |
 | receita | `soldIn`, `rewardOf` |
 | categoria | `items`, `entities`, `shops`, `producedBy`, `usedIn` |

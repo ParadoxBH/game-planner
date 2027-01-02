@@ -151,6 +151,25 @@ class AggregationsApiIntegrationTest extends ContentApiTest {
     }
 
     @Test
+    void itemDetailsListThePointsWhereItIsUsed() throws Exception {
+        create("items", "{ 'extId': 'pedra_alma', 'name': 'Pedra de Alma' }");
+        create("spawn-points", """
+                { 'extId': 'altar', 'position': 'POINT (1 1)', 'conditions': [ { 'type': 'summon_item', 'target': { 'kind': 'item', 'extId': 'pedra_alma' } } ] }
+                """);
+        create("spawn-points", """
+                { 'extId': 'lago', 'position': 'POINT (1 1)', 'conditions': [ { 'type': 'bait', 'negated': true, 'target': { 'kind': 'item', 'extId': 'pedra_alma' } } ] }
+                """);
+        create("spawn-points", """
+                { 'extId': 'caverna', 'position': 'POINT (1 1)', 'conditions': [ { 'type': 'known_item', 'target': { 'kind': 'item', 'extId': 'pedra_alma' } } ] }
+                """);
+
+        mvc.perform(get(DETAILS, game, "items", "pedra_alma"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.related.usePoints.content[*].extId", contains("altar")))
+                .andExpect(jsonPath("$.related.spawnPoints.total").value(0));
+    }
+
+    @Test
     void recipeDetailsListTheMembersOfCategoryIngredients() throws Exception {
         create("items", "{ 'extId': 'tomate', 'name': 'Tomate', 'categories': ['vegetal'] }");
         create("items", "{ 'extId': 'alface', 'name': 'Alface', 'categories': ['vegetal'] }");

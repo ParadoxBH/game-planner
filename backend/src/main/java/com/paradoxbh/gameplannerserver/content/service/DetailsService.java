@@ -89,6 +89,7 @@ public class DetailsService {
                 targeting("droppedBy", ENTITY, "drops", ITEM),
                 targeting("dropPoints", SPAWN_POINT, "drops", ITEM),
                 targeting("spawnPoints", SPAWN_POINT, "occupant", ITEM),
+                targeting("usePoints", SPAWN_POINT, "uses", ITEM),
                 targeting("soldIn", SHOP_CATEGORY, "sells", ITEM),
                 targeting("requiredBy", ENTITY, "requires", ITEM),
                 targeting("rewardOf", REDEMPTION_CODE, "rewards", ITEM),

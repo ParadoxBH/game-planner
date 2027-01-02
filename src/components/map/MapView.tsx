@@ -495,8 +495,8 @@ export interface EmbeddedMap {
   occupant?: string | null;
   /** Só os pontos deste item ou entidade, na tela dele. */
   focus?: OccurrenceFocus;
-  /** Como ele está nos pontos: aparecendo ou no drop. */
-  focusField?: "occupant" | "drops";
+  /** Como ele está nos pontos: aparecendo, no drop ou usado ali. */
+  focusField?: "occupant" | "drops" | "uses";
   /** Os pontos dele neste local: entre as regras sem posição, só estas valem. */
   focusPoints?: SpawnPointDocument[];
 }

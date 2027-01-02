@@ -42,7 +42,7 @@ interface SpawnPointsByMapProps {
    * Como o alvo do `filter` está nos pontos. Com ela, a seção lê todos os pontos (`points` é só a primeira página) e o
    * card abre a localização aqui mesmo; sem ela, abre a tela do local.
    */
-  relation?: "occupant" | "drops";
+  relation?: "occupant" | "drops" | "uses";
 }
 
 interface MapGroup {
@@ -79,19 +79,26 @@ interface OccurrenceDetailsProps {
   zonesShown: boolean;
   /** Com muita coisa no ponto, só conta: a lista está na tela do local. */
   compact?: boolean;
+  /** O alvo é usado no ponto: o que mais há nele não vem com o alvo nem através dele. */
+  used?: boolean;
   /** Diz quantos pontos são também quando é um só, para o cartão não ficar vazio. */
   showCount?: boolean;
 }
 
 /** Uma ocorrência do alvo: quantidade, chance, reaparecimento, condições e o que mais há no ponto. */
-function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact = false, showCount = false }: OccurrenceDetailsProps) {
+function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact = false, used = false, showCount = false }: OccurrenceDetailsProps) {
   const { point, count } = occurrence;
   const shown = focusEntry(point, filter);
   const others = point.occupants.filter((entry) => !isFocusTarget(entry.target, filter));
   const respawn = respawnLabel(point.respawnMode, point.respawnDelayMinutes);
-  const conditions = zonesShown ? point.conditions.filter((condition) => condition.type !== "location_category") : point.conditions;
+  const conditions = point.conditions.filter(
+    (condition) =>
+      !(zonesShown && condition.type === "location_category") &&
+      // "Invocado com" a própria pedra não diz nada na tela dela.
+      !(used && condition.target && isFocusTarget(condition.target, filter)),
+  );
   const countOnly = compact && others.length > CARD_OTHERS;
-  const through = filter?.param === "item" && !shown;
+  const othersLabel = used ? "No ponto" : filter?.param === "item" && !shown ? "Através de" : "Junto com";
 
   return (
     <Stack spacing={0.75}>
@@ -117,13 +124,13 @@ function OccurrenceDetails({ occurrence, filter, references, zonesShown, compact
       {conditions.length > 0 && <SpawnConditionList conditions={conditions} references={references} />}
       {countOnly && (
         <Typography variant="caption" color="text.secondary">
-          {through ? "Através de" : "Junto com"} {others.length} {others.length === 1 ? "conteúdo" : "conteúdos"}
+          {othersLabel} {others.length} {others.length === 1 ? "conteúdo" : "conteúdos"}
         </Typography>
       )}
       {others.length > 0 && !countOnly && (
         <Stack spacing={0.5}>
           <Typography variant="caption" color="text.secondary" fontWeight={700}>
-            {through ? "Através de" : "Junto com"}
+            {othersLabel}
           </Typography>
           <ContentReferences
             variant="outlined"
@@ -208,8 +215,8 @@ export function SpawnPointsByMap({
   // A localização aberta fica na URL: dá para guardar o link, e o Voltar do navegador retorna à lista.
   const [searchParams, setSearchParams] = useSearchParams();
   const inPlace = Boolean(filter && relation) && !compact;
-  // A tela do item tem as duas seções: cada uma com o seu parâmetro.
-  const locationParam = relation === "drops" ? "dropAt" : "at";
+  // A tela do item tem mais de uma seção: cada uma com o seu parâmetro.
+  const locationParam = relation === "drops" ? "dropAt" : relation === "uses" ? "useAt" : "at";
   const requestedLocation = inPlace ? searchParams.get(locationParam) : null;
   const locationSearch = (locationId: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -287,8 +294,10 @@ export function SpawnPointsByMap({
   const locationName = (id: string) => locationById.get(id)?.name ?? references.name({ kind: "location", extId: id });
   const hasPlace = openPoints.some((point) => point.position) || Boolean(openLocation && locationById.get(openLocation)?.area);
 
+  const used = relation === "uses";
   const mapRoute = (mapId: string) => {
-    const search = filter ? `?${filter.param}=${encodeURIComponent(filter.value)}` : "";
+    // O ?item= do mapa mostra onde ele se consegue, e não onde se usa.
+    const search = filter && !used ? `?${filter.param}=${encodeURIComponent(filter.value)}` : "";
     return `/game/${gameId}/map/${encodeURIComponent(mapId)}${search}`;
   };
 
@@ -470,6 +479,7 @@ export function SpawnPointsByMap({
                 <OccurrenceDetails
                   key={occurrence.point.extId}
                   occurrence={occurrence}
+                  used={used}
                   filter={filter}
                   references={references}
                   zonesShown={false}
@@ -514,7 +524,7 @@ export function SpawnPointsByMap({
               {groupOccurrences(openPoints, filter).map((occurrence) => (
                 <Grid size={{ xs: 12, sm: 6, lg: 4 }} key={occurrence.point.extId}>
                   <DataCard sx={{ p: 1.5, height: "100%", flexDirection: "column", alignItems: "stretch", textAlign: "left" }}>
-                    <OccurrenceDetails occurrence={occurrence} filter={filter} references={references} zonesShown showCount />
+                    <OccurrenceDetails occurrence={occurrence} used={used} filter={filter} references={references} zonesShown showCount />
                   </DataCard>
                 </Grid>
               ))}
@@ -552,6 +562,7 @@ export function SpawnPointsByMap({
                           <OccurrenceDetails
                             key={occurrence.point.extId}
                             occurrence={occurrence}
+                            used={used}
                             filter={filter}
                             references={references}
                             zonesShown
@@ -601,6 +612,7 @@ export function SpawnPointsByMap({
                   <OccurrenceDetails
                     key={occurrence.point.extId}
                     occurrence={occurrence}
+                    used={used}
                     filter={filter}
                     references={references}
                     zonesShown={group.locationIds.length > 0}

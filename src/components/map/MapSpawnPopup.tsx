@@ -157,7 +157,7 @@ export function MapSpawnPopup({ gameId, marker, isCollected, onToggleCollected, 
         <Divider />
 
         {point?.summary && <Typography variant="caption">{point.summary}</Typography>}
-        {point && point.conditions.length > 0 && <SpawnConditionList conditions={point.conditions} references={references} />}
+        {point && point.conditions.length > 0 && <SpawnConditionList conditions={point.conditions} references={references} onOpen={onExpand} />}
         {respawn && <OutputField label="Respawn" values={[respawn]} />}
         {details.isPending && <CircularProgress size={16} />}
 

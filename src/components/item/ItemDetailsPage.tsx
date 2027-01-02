@@ -4,6 +4,7 @@ import { Breadcrumbs, Button, CircularProgress, Divider, Grid, Paper, Stack, Typ
 import { Build, Edit } from "@mui/icons-material";
 import {
   Architecture,
+  AutoFixHigh,
   Bolt,
   Construction,
   Extension,
@@ -342,6 +343,18 @@ export function ItemDetailsPage() {
             relation="occupant"
             count={related.spawnPoints.total}
             points={related.spawnPoints.content}
+            filter={{ param: "item", value: item.extId }}
+            references={references}
+          />
+        )}
+
+        {(related.usePoints?.content.length ?? 0) > 0 && (
+          <SpawnPointsByMap
+            startIcon={<AutoFixHigh color="primary" />}
+            label="Onde é usado"
+            relation="uses"
+            count={related.usePoints.total}
+            points={related.usePoints.content}
             filter={{ param: "item", value: item.extId }}
             references={references}
           />

@@ -439,6 +439,8 @@ export interface ItemRelated {
   droppedBy: ContentPage<EntityDocument>;
   dropPoints: ContentPage<SpawnPointDocument>;
   spawnPoints: ContentPage<SpawnPointDocument>;
+  /** Pontos em que se usa o item para algo aparecer: a pedra de invocação, a isca. */
+  usePoints: ContentPage<SpawnPointDocument>;
   soldIn: ContentPage<ShopCategoryDocument>;
   requiredBy: ContentPage<EntityDocument>;
   rewardOf: ContentPage<RedemptionCodeDocument>;

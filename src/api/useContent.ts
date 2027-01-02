@@ -108,7 +108,7 @@ export function useMapLocations(gameId: string | undefined, mapId: string | unde
  */
 export function useAllPoints(
   gameId: string | undefined,
-  field: "location" | "occupant" | "drops",
+  field: "location" | "occupant" | "drops" | "uses",
   value: string | undefined,
   options: { enabled: boolean },
 ) {

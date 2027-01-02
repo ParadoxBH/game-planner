@@ -53,8 +53,8 @@ function rangeText({ min, max }: SpawnCondition, unit?: string): string | null {
   return null;
 }
 
-/** Uma condição em texto, para o chip e para o tooltip. */
-export function describeCondition(condition: SpawnCondition, references?: ReferenceIndex): string {
+/** Uma condição em texto, para o chip e para o tooltip. Sem o alvo quando ele aparece à parte, com ícone e nome. */
+export function describeCondition(condition: SpawnCondition, references?: ReferenceIndex, withTarget = true): string {
   const labels = CONDITION_LABELS[condition.type];
   const label = labels?.label ?? humanize(condition.type);
   const parts: string[] = [];
@@ -62,7 +62,7 @@ export function describeCondition(condition: SpawnCondition, references?: Refere
   const range = rangeText(condition, labels?.unit);
   if (range) parts.push(range);
   if (condition.value !== null) parts.push(labels?.values?.[condition.value] ?? condition.value);
-  if (condition.target) parts.push(references?.name(condition.target) ?? condition.target.extId);
+  if (withTarget && condition.target) parts.push(references?.name(condition.target) ?? condition.target.extId);
 
   const text = parts.length > 0 ? `${label}: ${parts.join(" ")}` : label;
   return condition.negated ? `Não ${text.charAt(0).toLowerCase()}${text.slice(1)}` : text;

@@ -195,12 +195,16 @@ public class SpawnPointHandler extends AbstractContentHandler<SpawnPointDocument
                 QueryField.has("occupantCategory", "Categoria do ocupante", FieldType.CODE, "category",
                         occupantCategory()),
                 childCode("condition", "Condição", "condition", "spawn_condition", "spawn_ext_id", "type"),
-                childReference("conditionTarget", "Alvo da condição", "spawn_condition", "spawn_ext_id", null)));
+                childReference("conditionTarget", "Alvo da condição", "spawn_condition", "spawn_ext_id", null),
+                childReference("uses", "Usa o item", "spawn_condition", "spawn_ext_id", USES_ITEM)));
         for (String[] range : RANGE_CONDITIONS) {
             fields.add(conditionCovers(range[0], range[1], range[2]));
         }
         return List.copyOf(fields);
     }
+
+    /** O item que se gasta no ponto para o ocupante aparecer: a pedra de invocação, a isca. Linha negada não conta. */
+    private static final String USES_ITEM = "x.type IN ('summon_item', 'bait') AND COALESCE(x.negated, FALSE) = FALSE";
 
     /** Condições de faixa que viram filtro próprio: nome do campo, rótulo e tipo da condição. */
     private static final List<String[]> RANGE_CONDITIONS = List.of(
