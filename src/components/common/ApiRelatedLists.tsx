@@ -10,6 +10,7 @@ import type {
 import { contentRoute, currentMedia, resolvedFrom, sameTarget, type ReferenceIndex } from "../../api/references";
 import { formatAmount, formatChance, formatDate, formatRange, isoDate } from "../../utils/format";
 import { ContentChip } from "./ContentChip";
+import { ContentLabel } from "./ContentLabel";
 import { ContentIcon } from "./ContentIcon";
 import { DataCard } from "./DataCard";
 import { DataChip } from "./DataChip";
@@ -142,17 +143,17 @@ export function ApiCollectionGroups({ groups, references }: { groups: Collection
   );
 }
 
-/** Variantes do conteúdo, como chips com nível. */
+/** Variantes do conteúdo, com nome: muitas dividem o mesmo ícone, ex.: as fórmulas do Farever. */
 export function ApiVariants({ kind, variants }: { kind: "item" | "entity"; variants: (EntityDocument | { extId: string; name: string; level: number | null; media: EntityDocument["media"] })[] }) {
   return (
-    <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap sx={{ pt: 0.5 }}>
+    <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ pt: 0.5 }}>
       {variants.map((variant) => (
-        <ContentChip
+        <ContentLabel
           key={variant.extId}
           target={{ kind, extId: variant.extId }}
           resolved={resolvedFrom(kind, variant)}
           level={variant.level}
-          size="medium"
+          variant="outlined"
         />
       ))}
     </Stack>

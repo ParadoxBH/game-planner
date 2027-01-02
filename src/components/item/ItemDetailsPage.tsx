@@ -46,6 +46,7 @@ import { AttributeTable } from "../common/AttributeTable";
 import { ApiItemUpgrades } from "./ApiItemUpgrades";
 import { ApiModifiedBy } from "./ApiModifiedBy";
 import { ApiUpgradeUses } from "./ApiUpgradeUses";
+import { BaseItemSources } from "./BaseItemSources";
 import { ItemFormDialog } from "./ItemFormDialog";
 
 /** Detalhe de item, lido do agregado /items/{id}/details da API. */
@@ -98,6 +99,8 @@ export function ItemDetailsPage() {
   const upgrades = related.upgrades?.content ?? [];
   const upgradeUses = related.usedInUpgrades?.content ?? [];
   const modifiedBy = related.modifiedBy?.content ?? [];
+  const hasOwnSource =
+    [related.producedBy, related.droppedBy, related.dropPoints, related.spawnPoints].some((page) => page.total > 0) || offers.length > 0;
   const unlocks = related.unlocks?.content ?? [];
   const wildcards = related.categoryUpgrades?.content ?? [];
 
@@ -306,6 +309,12 @@ export function ItemDetailsPage() {
           </DetainItem>
         )}
 
+        <DetainItem startIcon={<Style color="primary" />} label="Variantes" count={related.variants.total}>
+          {related.variants.content.length > 0 && <ApiVariants kind="item" variants={related.variants.content} />}
+        </DetainItem>
+
+        {item.variantOf && !hasOwnSource && <BaseItemSources gameId={gameId} baseId={item.variantOf} />}
+
         <DetainItem size={isMobile ? undefined : 6} startIcon={<Bolt color="primary" />} label="Dropado por" count={related.droppedBy.total}>
           {related.droppedBy.content.length > 0 && <ApiDroppedBy entities={related.droppedBy.content} target={self} />}
         </DetainItem>
@@ -340,10 +349,6 @@ export function ItemDetailsPage() {
 
         <DetainItem size={isMobile ? undefined : 6} startIcon={<Rule color="primary" />} label="Exigido para coletar" count={related.requiredBy.total}>
           {related.requiredBy.content.length > 0 && <ApiRequiredBy entities={related.requiredBy.content} target={self} />}
-        </DetainItem>
-
-        <DetainItem size={isMobile ? undefined : 6} startIcon={<Style color="primary" />} label="Variantes" count={related.variants.total}>
-          {related.variants.content.length > 0 && <ApiVariants kind="item" variants={related.variants.content} />}
         </DetainItem>
 
         <DetainItem size={isMobile ? undefined : 6} startIcon={<Redeem color="primary" />} label="Códigos de resgate" count={related.rewardOf.total}>

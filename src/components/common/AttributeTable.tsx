@@ -75,7 +75,7 @@ export function AttributeTable({ gameId, resource, attributes, definitions }: At
                 <Typography className="attribute-name" variant="body2" sx={{ fontWeight: 600, textAlign: "start", transition: "color 0.2s" }}>
                   {attributeName(row.key, row.definition)}
                 </Typography>
-                <Typography variant="body2" sx={{ fontWeight: 800, whiteSpace: "nowrap" }} color={"primary"}>
+                <Typography variant="body2" sx={{ fontWeight: 800, textAlign: "end", whiteSpace: typeof row.value === "string" ? "normal" : "nowrap" }} color={"primary"}>
                   {formatAttributeValue(row.value, row.definition)}
                 </Typography>
               </Stack>
